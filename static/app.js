@@ -266,6 +266,10 @@ function renderShoulderStage(yearItem) {
 
   document.getElementById("shoulder-year-badge").textContent = `${yearItem.year}년 (${yearItem.data_type})`;
   document.getElementById("stat-elderly-count").textContent = `${(ratio / 10).toFixed(1)}명`;
+  const highBurdenBadge = document.getElementById("high-burden-badge");
+  if (highBurdenBadge) {
+    highBurdenBadge.hidden = ratio / 10 < 5;
+  }
 
   // 무게에 따른 나무판 휘어짐 & 흔들림(최대 6도)
   const stage = document.getElementById("shoulder-stage");
@@ -375,8 +379,19 @@ const depletionDividerPlugin = {
 
 let paygoAnimId = null;
 
-function formatPaygoCompareText(val2070, valPeak, depletionYear, ratioLabel) {
-  return `2070년까지는 법대로 월 ${val2070.toFixed(1)}만 원 → 기금 소진(${depletionYear}년) 후에는 월 ${valPeak.toFixed(1)}만 원 (${ratioLabel})`;
+function formatPaygoCompareHtml(val2070, valPeak, depletionYear, ratioLabel) {
+  return `
+    <span class="paygo-compare-step">
+      <span class="paygo-step-label">2070년까지 법대로</span>
+      <span class="paygo-big-num">월 ${val2070.toFixed(1)}만 원</span>
+    </span>
+    <span class="paygo-arrow" aria-hidden="true">→</span>
+    <span class="paygo-compare-step">
+      <span class="paygo-step-label">${depletionYear}년 기금 소진 후</span>
+      <span class="paygo-big-num is-after">월 ${valPeak.toFixed(1)}만 원</span>
+      <span class="paygo-ratio-badge">${ratioLabel}</span>
+    </span>
+  `;
 }
 
 function renderPopulationChart(popData, animatePaygo = false) {
@@ -410,17 +425,17 @@ function renderPopulationChart(popData, animatePaygo = false) {
         const eased = 1 - Math.pow(1 - progress, 3);
         const cur2070 = prev2070 + (to2070 - prev2070) * eased;
         const curPeak = prevPeak + (toPeak - prevPeak) * eased;
-        mainEl.textContent = formatPaygoCompareText(cur2070, curPeak, paygo.depletion_year, ratioLabel);
+        mainEl.innerHTML = formatPaygoCompareHtml(cur2070, curPeak, paygo.depletion_year, ratioLabel);
         if (progress < 1) {
           paygoAnimId = requestAnimationFrame(stepPaygo);
         } else {
-          mainEl.textContent = formatPaygoCompareText(to2070, toPeak, paygo.depletion_year, ratioLabel);
+          mainEl.innerHTML = formatPaygoCompareHtml(to2070, toPeak, paygo.depletion_year, ratioLabel);
           paygoAnimId = null;
         }
       }
       paygoAnimId = requestAnimationFrame(stepPaygo);
     } else {
-      mainEl.textContent = formatPaygoCompareText(
+      mainEl.innerHTML = formatPaygoCompareHtml(
         s2070.employee_monthly_man_won,
         peak.employee_monthly_man_won,
         paygo.depletion_year,
@@ -465,8 +480,8 @@ function renderPopulationChart(popData, animatePaygo = false) {
     return `${r.year}(${r.phase}${tag})`;
   });
   const values = series.map((r) => r.employee_monthly_man_won);
-  const bgColors = series.map((r) => (r.phase === "소진 전" ? "#10b981" : "#ef4444"));
-  const borderColors = series.map((r) => (r.year === highlightBarYear ? "#1e293b" : "transparent"));
+  const bgColors = series.map((r) => (r.phase === "소진 전" ? "#1D9E75" : "#E5604D"));
+  const borderColors = series.map((r) => (r.year === highlightBarYear ? "#1F2D27" : "transparent"));
   const borderWidths = series.map((r) => (r.year === highlightBarYear ? 3.5 : 0));
 
   const firstPostIdx = series.findIndex((r) => r.phase === "소진 후");
@@ -505,7 +520,7 @@ function renderPopulationChart(popData, animatePaygo = false) {
           backgroundColor: bgColors,
           borderColor: borderColors,
           borderWidth: borderWidths,
-          borderRadius: 8,
+          borderRadius: 10,
           maxBarThickness: 54,
         },
       ],
@@ -531,10 +546,14 @@ function renderPopulationChart(popData, animatePaygo = false) {
         },
       },
       scales: {
+        x: {
+          ticks: { font: { size: 13 }, color: "#1F2D27" },
+        },
         y: {
           beginAtZero: true,
           suggestedMax,
-          title: { display: true, text: "직장인 본인 월 부담액 (만 원)" },
+          ticks: { font: { size: 13 }, color: "#1F2D27" },
+          title: { display: true, text: "직장인 본인 월 부담액 (만 원)", font: { size: 13, weight: "bold" }, color: "#1F2D27" },
         },
       },
     },
@@ -544,6 +563,7 @@ function renderPopulationChart(popData, animatePaygo = false) {
 }
 
 function updateSliderPins(target65) {
+  console.log(`[PIN] updateSliderPins 호출: target65=${target65}`);
   const minY = 2005;
   const maxY = 2072;
   const pctNow = ((2026 - minY) / (maxY - minY)) * 100;
@@ -560,15 +580,17 @@ function updateSliderPins(target65) {
   const pin65Label = document.getElementById("pin-my-65-label");
   if (!pin65) return;
 
-  if (target65 < minY || target65 > maxY) {
+  if (target65 < minY) {
     pin65.hidden = true;
     return;
   }
+
+  const isOverMax = target65 > maxY;
   pin65.hidden = false;
-  const pct65 = ((target65 - minY) / (maxY - minY)) * 100;
+  const pct65 = isOverMax ? 100 : ((target65 - minY) / (maxY - minY)) * 100;
   pin65.style.left = `${pct65.toFixed(2)}%`;
   if (pin65Label) {
-    pin65Label.textContent = `내 65세(${target65})`;
+    pin65Label.textContent = isOverMax ? `내 65세(${target65}) →` : `내 65세(${target65})`;
     pin65Label.style.transform = pct65 > 84 ? "translateX(-35%)" : pct65 < 16 ? "translateX(35%)" : "none";
     pin65Label.style.bottom = Math.abs(pct65 - pctNow) < 14 ? "34px" : "14px";
   }
@@ -598,6 +620,11 @@ async function fetchPopulation(options = {}) {
     tick65.textContent = `내 65세(${target65})`;
     tick65.dataset.year = String(target65);
     updateSliderPins(target65);
+
+    const capNoteEl = document.getElementById("pop-2072-cap-note");
+    if (capNoteEl) {
+      capNoteEl.hidden = target65 <= 2072;
+    }
 
     const v = data.verification;
     document.getElementById("pop-verify-note").textContent =
@@ -986,13 +1013,13 @@ function renderPlanChart(planData) {
     {
       label: "평상시 자산 (오늘 가치)",
       data: normalSeries,
-      borderColor: "#2563eb",
-      backgroundColor: "rgba(37, 99, 235, 0.08)",
+      borderColor: "#1D9E75",
+      backgroundColor: "rgba(29, 158, 117, 0.10)",
       borderWidth: 3,
       fill: true,
       tension: 0.2,
       pointRadius: planData.timeline.map((t) => (t.age === depAge ? 7 : 2)),
-      pointBackgroundColor: planData.timeline.map((t) => (t.age === depAge ? "#ef4444" : "#2563eb")),
+      pointBackgroundColor: planData.timeline.map((t) => (t.age === depAge ? "#E5604D" : "#1D9E75")),
     },
   ];
 
@@ -1002,13 +1029,13 @@ function renderPlanChart(planData) {
     datasets.push({
       label: "위기 시 자산 (은퇴 직후 폭락 가정)",
       data: crisisTimeline.map((t) => t.balance_present),
-      borderColor: "#ef4444",
+      borderColor: "#E5604D",
       borderWidth: 3,
       borderDash: [5, 4],
       fill: false,
       tension: 0.2,
       pointRadius: crisisTimeline.map((t) => (t.age === crisisDep ? 7 : 2)),
-      pointBackgroundColor: "#ef4444",
+      pointBackgroundColor: "#E5604D",
     });
   }
 
@@ -1042,11 +1069,16 @@ function renderPlanChart(planData) {
         },
       },
       scales: {
-        x: { title: { display: true, text: "나이 (세)" } },
+        x: {
+          ticks: { font: { size: 13 }, color: "#1F2D27" },
+          title: { display: true, text: "나이 (세)", font: { size: 13, weight: "bold" }, color: "#1F2D27" },
+        },
         y: {
           beginAtZero: true,
-          title: { display: true, text: "자산 잔액 (오늘 가치, 원)" },
+          title: { display: true, text: "자산 잔액 (오늘 가치, 원)", font: { size: 13, weight: "bold" }, color: "#1F2D27" },
           ticks: {
+            font: { size: 13 },
+            color: "#1F2D27",
             callback: (val) => `${Math.round(Number(val) / 10000).toLocaleString("ko-KR")}만`,
           },
         },
@@ -1377,18 +1409,74 @@ document.addEventListener("DOMContentLoaded", async () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   });
 
-  // 탭1: 출생연도 / 연도 슬라이더
-  document.getElementById("birth-year-input").addEventListener("change", (e) => {
-    const val = Number(e.target.value);
-    if (val >= 1950 && val <= 2015) {
+  // 탭1: 출생연도 [적용] / 연도 슬라이더
+  const birthYearInput = document.getElementById("birth-year-input");
+  const birthApplyBtn = document.getElementById("birth-apply-btn");
+  const birthDirtyMsg = document.getElementById("birth-dirty-msg");
+  const birthErrorMsg = document.getElementById("birth-year-error");
+
+  if (birthYearInput && birthApplyBtn) {
+    birthYearInput.addEventListener("input", () => {
+      if (birthErrorMsg) {
+        birthErrorMsg.hidden = true;
+        birthErrorMsg.textContent = "";
+      }
+      if (birthDirtyMsg) birthDirtyMsg.hidden = false;
+      birthApplyBtn.classList.add("dirty");
+    });
+
+    birthYearInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        birthApplyBtn.click();
+      }
+    });
+
+    birthApplyBtn.addEventListener("click", async () => {
+      const rawVal = String(birthYearInput.value || "").trim();
+      const val = Number(rawVal);
+      if (!rawVal || !/^\d+$/.test(rawVal) || val < 1940 || val > 2010) {
+        if (birthErrorMsg) {
+          birthErrorMsg.textContent = "1940~2010 사이의 올바른 출생연도를 입력해 주세요.";
+          birthErrorMsg.hidden = false;
+        }
+        return;
+      }
+
+      if (birthErrorMsg) {
+        birthErrorMsg.hidden = true;
+        birthErrorMsg.textContent = "";
+      }
+      if (birthDirtyMsg) birthDirtyMsg.hidden = true;
+      birthApplyBtn.classList.remove("dirty");
+
+      const salaryInputEl = document.getElementById("paygo-salary-input");
+      if (salaryInputEl) {
+        const cleanedSal = String(salaryInputEl.value || "").replace(/,/g, "").trim();
+        if (/^\d+$/.test(cleanedSal) && Number(cleanedSal) > 0) {
+          state.paygoSalary = Number(cleanedSal);
+        }
+      }
+
       state.birthYear = val;
-      fetchPopulation();
-    }
-  });
+      await fetchPopulation();
+      animateSliderToYear(val + 65);
+
+      if (state.pensionData) {
+        await handlePensionSubmit({ preventDefault: () => {} });
+        if (!document.getElementById("plan-section").hidden) {
+          await fetchPlan({ animateChange: true });
+        }
+      }
+    });
+  }
 
   function applySliderYear(yr) {
     state.selectedYear = yr;
-    document.getElementById("pop-year-slider").value = yr;
+    const sliderEl = document.getElementById("pop-year-slider");
+    sliderEl.value = yr;
+    const pct = ((yr - Number(sliderEl.min || 2005)) / (Number(sliderEl.max || 2072) - Number(sliderEl.min || 2005))) * 100;
+    sliderEl.style.setProperty("--range-pct", `${pct.toFixed(1)}%`);
     document.getElementById("slider-year-display").textContent = `${yr}년`;
     if (state.populationData) {
       const item = state.populationData.series.find((s) => s.year === yr);
@@ -1537,5 +1625,23 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("chat-form-2").addEventListener("submit", handleChatSubmit);
 
   // 첫 화면(탭1) 초기 데이터 로드
+  const syncRangeFill = (el) => {
+    const min = Number(el.min || 0);
+    const max = Number(el.max || 100);
+    const val = Number(el.value || 0);
+    const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+    el.style.setProperty("--range-pct", `${pct.toFixed(1)}%`);
+  };
+  document.querySelectorAll('input[type="range"]').forEach((slider) => {
+    syncRangeFill(slider);
+    slider.addEventListener("input", () => syncRangeFill(slider));
+  });
+  // 슬라이더 바로가기/비중 자동조절 시에도 트랙 채움 동기화
+  const observerRangeSync = () => document.querySelectorAll('input[type="range"]').forEach(syncRangeFill);
+  document.querySelectorAll("#pop-slider-ticks .tick-btn, .weight-slider").forEach((el) => {
+    el.addEventListener("click", () => setTimeout(observerRangeSync, 30));
+    el.addEventListener("input", observerRangeSync);
+  });
+
   await fetchPopulation();
 });

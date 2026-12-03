@@ -12,9 +12,13 @@
     <!-- 상단 헤더 & 탭 네비게이션 -->
     <header class="top-header">
       <div class="brand-wrap">
-        <span class="brand-badge">2030 노후 테스트</span>
-        <h1 class="brand-title">내 노후 연금 시뮬레이터</h1>
-        <p class="brand-subtitle">국민연금만으로 노후가 충분한지, 얼마를 더 모아야 하는지 직접 확인해 보세요.</p>
+        <div class="brand-logo-row">
+          <span class="brand-logo" aria-hidden="true">🌱</span>
+          <div class="brand-title-group">
+            <h1 class="brand-title">연금 체력 연구소</h1>
+            <p class="brand-subtitle">KOSIS·보건복지부 공식 데이터 × 국민연금 시뮬레이터</p>
+          </div>
+        </div>
       </div>
 
       <nav class="tab-nav" role="tablist" aria-label="시뮬레이터 단계">
@@ -33,15 +37,23 @@
     <main id="tab-1" class="tab-panel active" role="tabpanel">
       <!-- 1. 출생연도 입력 -->
       <section class="card">
+        <span class="step-pill">STEP 1</span>
         <div class="section-head">
-          <h2>1. 나의 기준 연도</h2>
+          <h2>📅 1. 나의 기준 연도</h2>
           <button type="button" class="info-btn" data-caution-key="birth" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
         </div>
         <div class="inline-form">
-          <label class="field-group">
-            <span>출생연도</span>
-            <input type="number" id="birth-year-input" min="1950" max="2015" value="2005" />
-          </label>
+          <div class="birth-input-block">
+            <div class="birth-input-row">
+              <label class="field-group">
+                <span>출생연도</span>
+                <input type="number" id="birth-year-input" min="1940" max="2010" value="2005" />
+              </label>
+              <button type="button" id="birth-apply-btn" class="btn-apply">적용</button>
+              <span id="birth-dirty-msg" class="paygo-dirty-msg" hidden>출생연도가 바뀌었어요</span>
+            </div>
+            <p id="birth-year-error" class="paygo-error-msg" hidden></p>
+          </div>
           <div class="highlight-banner" id="age-65-banner">
             당신이 65세가 되는 해는 <strong id="target-65-year">2070년</strong>입니다.
           </div>
@@ -50,8 +62,10 @@
 
       <!-- 2. 청년의 어깨 무게 카드 -->
       <section class="card shoulder-card">
+        <span class="step-pill">STEP 2</span>
         <div class="section-head">
-          <h2>2. 청년의 어깨 무게 <span class="year-badge" id="shoulder-year-badge">2026년 (추계)</span></h2>
+          <h2>🏋️ 2. 청년의 어깨 무게 <span class="year-badge" id="shoulder-year-badge">2026년 (추계)</span></h2>
+          <span class="high-burden-badge" id="high-burden-badge" hidden>⚠️ 고부담 주의보</span>
           <button type="button" class="info-btn" data-caution-key="population_shoulder" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
         </div>
 
@@ -106,13 +120,15 @@
             <button type="button" class="tick-btn tick-now" data-year="2026">현재(2026)</button>
             <button type="button" class="tick-btn tick-65" id="tick-my-65" data-year="2070">내 65세(2070)</button>
           </div>
+          <p class="pop-cap-note" id="pop-2072-cap-note" hidden>인구추계 자료가 2072년까지라 2072년 기준으로 보여줘요</p>
         </div>
       </section>
 
       <!-- 3. 기금 소진 전후 직장인 월 연금 보험료 막대 그래프 -->
       <section class="card">
+        <span class="step-pill">STEP 3</span>
         <div class="section-head">
-          <h2>3. 기금 소진 전후, 직장인이 내야 할 월 국민연금 보험료</h2>
+          <h2>💸 3. 기금 소진 전후, 직장인이 내야 할 월 국민연금 보험료</h2>
           <button type="button" class="info-btn" data-caution-key="population_premium" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
         </div>
         <div class="paygo-salary-bar">
@@ -149,8 +165,9 @@
 
       <!-- 탭 1 챗봇 -->
       <section class="card chat-card">
+        <span class="step-pill">STEP 4</span>
         <div class="section-head">
-          <h2>AI 도우미에게 물어보기 (인구구조)</h2>
+          <h2>🤖 AI 도우미에게 물어보기 (인구구조)</h2>
           <button type="button" class="info-btn" data-caution-key="chat" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
         </div>
         <div class="chat-messages" id="chat-messages-1">
@@ -173,12 +190,15 @@
     <!-- 탭 2: ② 내 노후 설계 (연금 계산 → 생활 시뮬레이션 → 생애주기 자산계획) -->
     <!-- =================================================================== -->
     <main id="tab-2" class="tab-panel" role="tabpanel" hidden>
-      <!-- 1. 입력 -->
-      <section class="card">
-        <div class="section-head">
-          <h2>1. 내 근로·연금 정보 입력</h2>
-          <button type="button" class="info-btn" data-caution-key="input" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
-        </div>
+      <div class="tab-2-layout">
+        <aside class="tab-2-sidebar">
+          <!-- 1. 입력 -->
+          <section class="card" id="tab-2-input-card">
+            <span class="step-pill">STEP 1</span>
+            <div class="section-head">
+              <h2>✏️ 1. 내 근로·연금 정보 입력</h2>
+              <button type="button" class="info-btn" data-caution-key="input" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+            </div>
 
         <form id="pension-form">
           <div class="form-grid">
@@ -223,13 +243,16 @@
           </div>
         </form>
       </section>
+        </aside>
 
-      <!-- 2. 내 연금 결과 (카드 뒤집기 애니메이션) -->
-      <section class="card" id="pension-result-section" hidden>
-        <div class="section-head">
-          <h2>2. 내 예상 국민연금 결과</h2>
-          <button type="button" class="info-btn" data-caution-key="result" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
-        </div>
+        <div class="tab-2-main">
+          <!-- 2. 내 연금 결과 (카드 뒤집기 애니메이션) -->
+          <section class="card" id="pension-result-section" hidden>
+            <span class="step-pill">STEP 2</span>
+            <div class="section-head">
+              <h2>💰 2. 내 예상 국민연금 결과</h2>
+              <button type="button" class="info-btn" data-caution-key="result" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+            </div>
 
         <div class="flip-card" id="pension-flip-card">
           <div class="flip-card-inner">
@@ -262,8 +285,9 @@
 
       <!-- 3. 생활 시뮬레이션 -->
       <section class="card" id="life-sim-section" hidden>
+        <span class="step-pill">STEP 3</span>
         <div class="section-head">
-          <h2>3. 이 연금으로 누릴 수 있는 노후 생활</h2>
+          <h2>🛒 3. 이 연금으로 누릴 수 있는 노후 생활</h2>
           <button type="button" class="info-btn" data-caution-key="life" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
         </div>
 
@@ -298,8 +322,9 @@
 
       <!-- 4. 생애주기 자산계획 (버튼 클릭 시 펼쳐짐) -->
       <section class="card" id="plan-section" hidden>
+        <span class="step-pill">STEP 4</span>
         <div class="section-head">
-          <h2>4. 생애주기 자산계획</h2>
+          <h2>🌱 4. 생애주기 자산계획</h2>
           <button type="button" class="info-btn" data-caution-key="plan" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
         </div>
 
@@ -413,7 +438,7 @@
         <!-- 위기 버튼 & 위기 비교 배너 -->
         <div class="crisis-controls">
           <button type="button" class="btn-crisis" id="crisis-toggle-btn">
-            은퇴 직후 2008년 같은 폭락이 오면?
+            ⚠️ 은퇴 직후 2008년 같은 폭락이 오면?
           </button>
           <div class="crisis-summary" id="crisis-summary" hidden>
             <div class="crisis-table-wrap">
@@ -464,8 +489,9 @@
 
       <!-- 탭 2 챗봇 -->
       <section class="card chat-card">
+        <span class="step-pill">STEP 5</span>
         <div class="section-head">
-          <h2>AI 도우미에게 물어보기 (연금·자산계획)</h2>
+          <h2>🤖 AI 도우미에게 물어보기 (연금·자산계획)</h2>
           <button type="button" class="info-btn" data-caution-key="chat" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
         </div>
         <div class="chat-messages" id="chat-messages-2">
@@ -476,6 +502,8 @@
           <button type="submit" class="btn-secondary">질문</button>
         </form>
       </section>
+        </div>
+      </div>
     </main>
 
     <!-- =================================================================== -->
@@ -484,7 +512,7 @@
     <footer class="footer-section">
       <details class="assumptions-panel" id="assumptions-panel">
         <summary>
-          <span>계산 기준과 출처 보기</span>
+          <span>📚 계산 기준과 출처 보기</span>
           <button type="button" class="info-btn" data-caution-key="sources" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
         </summary>
         <div class="assumptions-table-wrap">
