@@ -353,6 +353,30 @@ body {
   color: var(--primary);
 }
 
+.burden-hero {
+  text-align: center;
+  background: linear-gradient(135deg, #fff7ed 0%, #eff6ff 100%);
+  border: 1.5px solid #fed7aa;
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
+
+.burden-hero-sub {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.burden-hero-main {
+  font-size: 1.48rem;
+  font-weight: 800;
+  color: #c2410c;
+  letter-spacing: -0.02em;
+}
+
 .stat-single {
   margin-bottom: 16px;
 }
@@ -659,10 +683,19 @@ body {
 
 .chart-legend-note i {
   display: inline-block;
-  width: 18px;
-  height: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
   vertical-align: middle;
   margin-right: 4px;
+}
+
+.dot-mint {
+  background: #10b981;
+}
+
+.dot-orange {
+  background: #f97316;
 }
 
 .line-solid {
@@ -1354,8 +1387,25 @@ body {
   line-height: 1.4;
 }
 
-.depletion-note[hidden] {
+.depletion-note[hidden],
+.saving-compare-note[hidden] {
   display: none;
+}
+
+.saving-compare-note {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.saving-compare-note.surplus {
+  color: #15803d;
+}
+
+.saving-compare-note.shortfall {
+  color: #b91c1c;
 }
 
 .crisis-controls {

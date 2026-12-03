@@ -340,38 +340,50 @@ const verticalLinePlugin = {
 };
 
 function renderPopulationChart(popData) {
+  const paygo = popData.paygo;
+  if (!paygo) return;
+
+  const now = paygo.now_2026;
+  const my65 = paygo.my_65;
+  const mainEl = document.getElementById("paygo-compare-main");
+  if (mainEl && now && my65) {
+    const targetTag = my65.is_exact_year
+      ? `내 65세(${my65.target_year})`
+      : `내 65세(${my65.target_year}, ${my65.basis_label})`;
+    mainEl.textContent =
+      `지금(2026) 월 ${now.employee_monthly_man_won.toFixed(1)}만 원 → ${targetTag} 월 ${my65.employee_monthly_man_won.toFixed(1)}만 원 (${my65.ratio_to_2026}배)`;
+  }
+
   const ctx = document.getElementById("population-chart").getContext("2d");
-  const labels = popData.series.map((s) => String(s.year));
-  const actualData = popData.series.map((s) => (s.year <= 2021 ? s.old_age_dependency_ratio : null));
-  const projData = popData.series.map((s) => (s.year >= 2021 ? s.old_age_dependency_ratio : null));
-  const targetYear = popData.highlight ? popData.highlight.year : null;
+  const series = paygo.chart_series || [];
+  const highlightYear = my65 ? my65.matched_year : null;
+
+  const labels = series.map((r) => {
+    const tag = r.year === highlightYear ? " · 내 65세" : "";
+    return `${r.year}(${r.data_type}${tag})`;
+  });
+  const values = series.map((r) => r.employee_monthly_man_won);
+  const bgColors = series.map((r) => {
+    if (r.year === 2026) return "#10b981";
+    if (r.year === highlightYear) return "#f97316";
+    return "#3b82f6";
+  });
 
   if (state.popChart) {
     state.popChart.destroy();
   }
 
   state.popChart = new Chart(ctx, {
-    type: "line",
+    type: "bar",
     data: {
       labels,
       datasets: [
         {
-          label: "실적 (2005~2021)",
-          data: actualData,
-          borderColor: "#2563eb",
-          backgroundColor: "rgba(37, 99, 235, 0.1)",
-          borderWidth: 3,
-          pointRadius: 1.5,
-          tension: 0.25,
-        },
-        {
-          label: `추계 (${popData.scenario}, 2022~2072)`,
-          data: projData,
-          borderColor: "#2563eb",
-          borderDash: [6, 5],
-          borderWidth: 3,
-          pointRadius: 1.5,
-          tension: 0.25,
+          label: "직장인 본인 월 부담액 (만 원)",
+          data: values,
+          backgroundColor: bgColors,
+          borderRadius: 8,
+          maxBarThickness: 54,
         },
       ],
     },
@@ -380,23 +392,25 @@ function renderPopulationChart(popData) {
       maintainAspectRatio: false,
       plugins: {
         legend: { display: false },
-        verticalHighlightLine: { targetYear },
         tooltip: {
           callbacks: {
-            label: (c) => `${c.dataset.label}: ${Number(c.raw).toFixed(1)}명 (청년 100명당)`,
+            label: (c) => {
+              const item = series[c.dataIndex];
+              if (!item) return "";
+              return `본인 월 ${fmtWon(item.employee_monthly_won)} (${item.employee_monthly_man_won.toFixed(1)}만 원, 본인부담률 ${item.employee_rate_pct}%)`;
+            },
           },
         },
       },
       scales: {
         y: {
           beginAtZero: true,
-          title: { display: true, text: "노년부양비 (생산연령인구 100명당 명)" },
+          title: { display: true, text: "직장인 본인 월 부담액 (만 원)" },
         },
       },
     },
-    plugins: [verticalLinePlugin],
   });
-  console.log(`[CHART] 인구 그래프 렌더링 완료 (${popData.scenario}, 강조연도=${targetYear})`);
+  console.log(`[CHART] 부과방식비용률 막대 그래프 렌더링 완료 (강조연도=${highlightYear})`);
 }
 
 function updateSliderPins(target65) {
@@ -1012,18 +1026,25 @@ async function fetchPlan(options = {}) {
         : `${data.life_expectancy}세까지 유지 (잔액 ${fmtWon(data.final_balance_present)})`;
 
     const depNoteEl = document.getElementById("plan-depletion-note");
-    if (
-      depNoteEl &&
-      data.depletion_age === null &&
-      data.retirement_equation &&
-      data.retirement_equation.is_surplus &&
-      data.final_balance_present > data.retirement_equation.surplus_present
-    ) {
+    if (depNoteEl) {
       depNoteEl.hidden = false;
       depNoteEl.textContent =
-        `노후 자금 방정식의 여유 ${fmtWon(data.retirement_equation.surplus_present)}보다 많은 이유: 은퇴 후에도 남은 자산이 계속 불어나서`;
-    } else if (depNoteEl) {
-      depNoteEl.hidden = true;
+        `은퇴 후 남은 자산에도 매년 연평균 ${Number(data.portfolio_return_pct).toFixed(2)}% 수익률이 계속 적용된다고 가정했어요`;
+    }
+
+    const savingCompareEl = document.getElementById("plan-saving-compare");
+    if (savingCompareEl) {
+      const diffSaving = monthly_saving - data.required_monthly_saving;
+      savingCompareEl.hidden = false;
+      if (diffSaving >= 0) {
+        savingCompareEl.className = "saving-compare-note surplus";
+        savingCompareEl.textContent =
+          `지금 저축(${fmtWon(monthly_saving)})이 필요액보다 ${fmtWon(diffSaving)} 많아요`;
+      } else {
+        savingCompareEl.className = "saving-compare-note shortfall";
+        savingCompareEl.textContent =
+          `지금 저축(${fmtWon(monthly_saving)})이 필요액보다 ${fmtWon(Math.abs(diffSaving))} 부족해요`;
+      }
     }
 
     const totalEl = document.getElementById("retire-total-present");

@@ -109,16 +109,20 @@
         </div>
       </section>
 
-      <!-- 3. 노년부양비 선 그래프 -->
+      <!-- 3. 부과방식비용률 기반 직장인 월 연금 보험료 막대 그래프 -->
       <section class="card">
         <div class="section-head">
-          <h2>3. 연도별 노년부양비 변화 (생산연령인구 100명당 명)</h2>
+          <h2>3. 앞으로 청년 직장인이 내야 할 월 국민연금 보험료</h2>
           <button type="button" class="info-btn" data-caution-key="population" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
         </div>
+        <div class="burden-hero" id="paygo-compare-banner">
+          <strong class="burden-hero-main" id="paygo-compare-main">지금(2026) 월 15.2만 원 → 내 65세(2070) 월 53.3만 원 (3.5배)</strong>
+          <span class="burden-hero-sub">평균 월급(319만 원) 직장인이 내야 하는 국민연금 보험료, 본인 부담분 기준</span>
+        </div>
         <div class="chart-legend-note">
-          <span><i class="line-solid"></i> 2005~2021 실적</span>
-          <span><i class="line-dashed"></i> 2022~2072 추계</span>
-          <span><i class="line-highlight"></i> 내 65세 도달 연도</span>
+          <span><i class="dot-mint"></i> 2026 실제 (9.5%)</span>
+          <span><i class="dot-blue"></i> 2030~2080 추계 (부과방식비용률)</span>
+          <span><i class="dot-orange"></i> 내 65세 도달 기준</span>
         </div>
         <div class="chart-box">
           <canvas id="population-chart"></canvas>
@@ -382,6 +386,7 @@
             <span>기대수명까지 유지하려면 필요한 월 저축</span>
             <strong id="plan-required-saving">-원</strong>
             <span class="delta-badge" id="plan-required-delta" hidden></span>
+            <small class="saving-compare-note" id="plan-saving-compare" hidden></small>
           </div>
           <div class="plan-stat-card" id="plan-depletion-card">
             <span>자산 소진 예상 나이</span>

@@ -13,6 +13,7 @@ import os
 import pandas as pd
 
 import config
+import paygo_calc
 
 logger = logging.getLogger(__name__)
 
@@ -161,6 +162,8 @@ def calculate_population(
 
         old_age_dependency = round((pop_65_plus_int / pop_15_64_int) * 100.0, 2)
         workers_per_elderly = round(pop_15_64_int / pop_65_plus_int, 2)
+        monthly_burden_won = round(config.ADEQUATE_LIVING_COST * (pop_65_plus_int / pop_15_64_int))
+        monthly_burden_man_won = round(monthly_burden_won / 10000.0, 1)
         data_type = "실적" if year <= ACTUAL_END_YEAR else "추계"
 
         series.append(
@@ -171,6 +174,8 @@ def calculate_population(
                 "pop_65_plus": pop_65_plus_int,
                 "old_age_dependency_ratio": old_age_dependency,
                 "workers_per_elderly": workers_per_elderly,
+                "monthly_burden_per_youth": monthly_burden_won,
+                "monthly_burden_man_won": monthly_burden_man_won,
             }
         )
 
@@ -200,6 +205,8 @@ def calculate_population(
         verification["max_diff"],
     )
 
+    paygo_data = paygo_calc.calculate_paygo(birth_year=birth_year, data_dir=data_dir)
+
     return {
         "scenario": scenario,
         "source_file": filename,
@@ -209,4 +216,5 @@ def calculate_population(
         "highlight": highlight,
         "highlight_note": highlight_note,
         "series": series,
+        "paygo": paygo_data,
     }

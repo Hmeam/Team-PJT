@@ -1,7 +1,8 @@
 [Data]
 1. deposit_rate : 한국은행 ECOS / 예금은행 가중평균금리-저축성수신금리(2005~2025)
 2. bond_10y : 한국은행 ECOS / 시장금리-국고채(10년)(2005~2025) (장기 채권의 대표 지표)
-3. 주식수익률 : FinanceDataReader / 별도 파일 X, 코드로 바로 확인 가능
+3. kospi : FinanceDataReader / 코드로 바로 확인 후 데이터 산출 및 저장
 4. house_index : 한국부동산원 / 전국 주택 매매가격지수(2005~2025) (부동산 수익률)
 5. household_spending : KOSIS / 가계동향조사(2021~2025)
 6. population_projection : KOSIS / 주요 인구지표 저위,중위,고위 (성비,인구성장률,인구구조,부양비 등)(2005~2025)
+7. paygo_cost_rate : 보건복지부, 국민연금연구원 / 국민연금 재정추계(보도자료 'reference' pdf로만 확인 가능, csv 양식으로 데이터 별도 작성함)
