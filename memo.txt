@@ -1,8 +1,9 @@
 [Data]
 1. deposit_rate : 한국은행 ECOS / 예금은행 가중평균금리-저축성수신금리(2005~2025)
 2. bond_10y : 한국은행 ECOS / 시장금리-국고채(10년)(2005~2025) (장기 채권의 대표 지표)
-3. kospi : FinanceDataReader / 코드로 바로 확인 후 데이터 산출 및 저장
-4. house_index : 한국부동산원 / 전국 주택 매매가격지수(2005~2025) (부동산 수익률)
+3. kospi : FinanceDataReader / 코드로 바로 확인 후 데이터 산출 및 저장(2005~2025)
+4. house_index : 한국부동산원 / 전국 주택 매매가격지수(2005~2025) (부동산 수익률)(분석 후 투자 자산에서 제외)
 5. household_spending : KOSIS / 가계동향조사(2021~2025)
-6. population_projection : KOSIS / 주요 인구지표 저위,중위,고위 (성비,인구성장률,인구구조,부양비 등)(2005~2025)
-7. paygo_cost_rate : 보건복지부, 국민연금연구원 / 국민연금 재정추계(보도자료 'reference' pdf로만 확인 가능, csv 양식으로 데이터 별도 작성함)
+6. population_projection : KOSIS / 주요 인구지표 저위,중위,고위 (성비,인구성장률,인구구조,부양비 등)(2005~2072)
+7. paygo_cost_rate : 보건복지부, 국민연금연구원 / 국민연금 재정추계(보도자료 'reference' pdf로만 확인 가능, csv 양식으로 데이터 별도 작성함. 개혁 전 기준, 현재 화면 미사용·참고용)
+8. pension_reform_projection : 보건복지부 / 연금개혁 Q&A '대안별 재정 전망' 표 (13%·43% 개혁 후, 기금소진 2071년·필요 보험료율, 기금수익률 5.5% 가정) (웹페이지 PDF 저장본 'reference'로만 확인 가능, csv 양식으로 데이터 별도 작성함)

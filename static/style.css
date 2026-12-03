@@ -711,6 +711,115 @@ body {
   background: #f97316;
 }
 
+.dot-outline {
+  background: transparent;
+  border: 2.5px solid #1e293b;
+}
+
+.paygo-2070-note {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #b91c1c;
+}
+
+.paygo-2070-note[hidden] {
+  display: none;
+}
+
+.paygo-salary-bar {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.paygo-salary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.paygo-salary-label {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.paygo-salary-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.paygo-input-wrap {
+  width: 170px;
+}
+
+.btn-apply {
+  padding: 8px 16px;
+  border: 1px solid #1e293b;
+  border-radius: 10px;
+  background: #1e293b;
+  color: #ffffff;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.btn-apply:hover {
+  background: #0f172a;
+}
+
+.btn-apply.dirty {
+  background: #0f766e;
+  border-color: #0f766e;
+  animation: pulseRecalc 1.2s ease-in-out infinite;
+}
+
+.paygo-dirty-msg {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #0f766e;
+}
+
+.paygo-dirty-msg[hidden] {
+  display: none;
+}
+
+.paygo-salary-helper {
+  margin: 6px 0 0;
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.paygo-error-msg {
+  margin: 6px 0 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #dc2626;
+}
+
+.paygo-error-msg[hidden] {
+  display: none;
+}
+
+.paygo-clamp-note {
+  margin: 6px 0 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #b45309;
+}
+
+.paygo-clamp-note[hidden] {
+  display: none;
+}
+
 .chart-box {
   position: relative;
   height: 300px;

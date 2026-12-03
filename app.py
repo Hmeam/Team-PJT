@@ -305,9 +305,11 @@ def api_population():
         scenario = str(data.get("scenario", "중위")).strip()
         birth_year_raw = data.get("birth_year")
         birth_year = int(birth_year_raw) if birth_year_raw is not None and str(birth_year_raw).strip() != "" else None
+        salary_raw = data.get("salary")
+        salary = float(salary_raw) if salary_raw is not None and str(salary_raw).strip() != "" else None
 
-        logger.info("[REQUEST] POST /api/population | scenario=%s, birth_year=%s", scenario, birth_year)
-        result = population_calc.calculate_population(scenario=scenario, birth_year=birth_year)
+        logger.info("[REQUEST] POST /api/population | scenario=%s, birth_year=%s, salary=%s", scenario, birth_year, salary)
+        result = population_calc.calculate_population(scenario=scenario, birth_year=birth_year, monthly_salary=salary)
         return jsonify(result)
     except (KeyError, TypeError, ValueError) as exc:
         logger.warning("[REQUEST] POST /api/population 입력 오류: %s", exc)

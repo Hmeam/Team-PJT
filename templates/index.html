@@ -35,7 +35,7 @@
       <section class="card">
         <div class="section-head">
           <h2>1. 나의 기준 연도</h2>
-          <button type="button" class="info-btn" data-caution-key="population" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+          <button type="button" class="info-btn" data-caution-key="birth" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
         </div>
         <div class="inline-form">
           <label class="field-group">
@@ -52,7 +52,7 @@
       <section class="card shoulder-card">
         <div class="section-head">
           <h2>2. 청년의 어깨 무게 <span class="year-badge" id="shoulder-year-badge">2026년 (추계)</span></h2>
-          <button type="button" class="info-btn" data-caution-key="population" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+          <button type="button" class="info-btn" data-caution-key="population_shoulder" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
         </div>
 
         <!-- 요약 카드 1개 (중위 추계 기준) -->
@@ -109,20 +109,37 @@
         </div>
       </section>
 
-      <!-- 3. 부과방식비용률 기반 직장인 월 연금 보험료 막대 그래프 -->
+      <!-- 3. 기금 소진 전후 직장인 월 연금 보험료 막대 그래프 -->
       <section class="card">
         <div class="section-head">
-          <h2>3. 앞으로 청년 직장인이 내야 할 월 국민연금 보험료</h2>
-          <button type="button" class="info-btn" data-caution-key="population" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+          <h2>3. 기금 소진 전후, 직장인이 내야 할 월 국민연금 보험료</h2>
+          <button type="button" class="info-btn" data-caution-key="population_premium" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+        </div>
+        <div class="paygo-salary-bar">
+          <div class="paygo-salary-row">
+            <label for="paygo-salary-input" class="paygo-salary-label">월급(세전)</label>
+            <div class="paygo-salary-controls">
+              <div class="input-unit-wrap paygo-input-wrap">
+                <input id="paygo-salary-input" type="text" inputmode="numeric" class="money-input" value="3,193,511" aria-label="월급(세전)">
+                <span class="unit-suffix">원</span>
+              </div>
+              <button type="button" id="paygo-apply-btn" class="btn-apply">적용</button>
+              <span id="paygo-dirty-msg" class="paygo-dirty-msg" hidden>월급이 바뀌었어요</span>
+            </div>
+          </div>
+          <p class="paygo-salary-helper">기본값은 국민연금 전체 가입자 평균소득(2026년 A값)이에요</p>
+          <p id="paygo-salary-error" class="paygo-error-msg" hidden></p>
+          <p id="paygo-clamp-note" class="paygo-clamp-note" hidden></p>
         </div>
         <div class="burden-hero" id="paygo-compare-banner">
-          <strong class="burden-hero-main" id="paygo-compare-main">지금(2026) 월 15.2만 원 → 내 65세(2070) 월 53.3만 원 (3.5배)</strong>
-          <span class="burden-hero-sub">평균 월급(319만 원) 직장인이 내야 하는 국민연금 보험료, 본인 부담분 기준</span>
+          <strong class="burden-hero-main" id="paygo-compare-main">2070년까지는 법대로 월 20.8만 원 → 기금 소진(2071년) 후에는 월 62.6만 원 (3배)</strong>
+          <span class="burden-hero-sub" id="paygo-compare-sub">평균 월급(319만 원) 직장인 · 본인 부담분 기준</span>
+          <small class="paygo-2070-note" id="paygo-2070-note" hidden>내가 연금을 받기 시작하는 해 바로 다음 해예요</small>
         </div>
         <div class="chart-legend-note">
-          <span><i class="dot-mint"></i> 2026 실제 (9.5%)</span>
-          <span><i class="dot-blue"></i> 2030~2080 추계 (부과방식비용률)</span>
-          <span><i class="dot-orange"></i> 내 65세 도달 기준</span>
+          <span><i class="dot-mint"></i> 기금 소진 전 (법정 보험료)</span>
+          <span><i class="dot-red"></i> 기금 소진 후 (필요 보험료)</span>
+          <span><i class="dot-outline"></i> 내 65세 연도 강조</span>
         </div>
         <div class="chart-box">
           <canvas id="population-chart"></canvas>
@@ -443,7 +460,7 @@
       <details class="assumptions-panel" id="assumptions-panel">
         <summary>
           <span>계산 기준과 출처 보기</span>
-          <button type="button" class="info-btn" data-caution-key="assumptions" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+          <button type="button" class="info-btn" data-caution-key="sources" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
         </summary>
         <div class="assumptions-table-wrap">
           <table class="assumptions-table">

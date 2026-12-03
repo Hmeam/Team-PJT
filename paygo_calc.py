@@ -1,7 +1,8 @@
 """
-제5차 국민연금 재정계산 부과방식비용률(data/paygo_cost_rate.csv) 기반
+보건복지부 「연금개혁 Q&A」(13·43 개혁후) 기준 기금 소진 전후 보험료율 및
 직장가입자 본인 월 부담액 계산 모듈.
-- 비어 있는 연도는 보간하지 않고, 가장 가까운 표 연도 값을 그대로 사용한다.
+- 기금 소진 전(2026~2070): config.py 법정 보험료율 ÷ 2 × A값(3,193,511원)
+- 기금 소진 후(2079, 2093): data/pension_reform_projection.csv 필요 보험료율 ÷ 2 × A값 (보간 금지)
 """
 
 import logging
@@ -13,102 +14,176 @@ import config
 
 logger = logging.getLogger(__name__)
 
-_PAYGO_CACHE: list[dict] | None = None
-CHART_PROJECTION_YEARS = (2030, 2040, 2050, 2060, 2070, 2080)
+_REFORM_CACHE: dict | None = None
+STATUTORY_BAR_YEARS = (2026, 2030, 2040, 2050, 2060, 2070)
 
 
-def _load_paygo_rows(data_dir: str = "data") -> list[dict]:
-    """data/paygo_cost_rate.csv를 로드해 연도별 레코드 목록으로 반환한다."""
-    global _PAYGO_CACHE
-    if _PAYGO_CACHE is not None and data_dir == "data":
-        return _PAYGO_CACHE
+def _load_reform_projection(data_dir: str = "data") -> dict:
+    """data/pension_reform_projection.csv에서 '13·43(개혁후)' 행을 로드한다."""
+    global _REFORM_CACHE
+    if _REFORM_CACHE is not None and data_dir == "data":
+        return _REFORM_CACHE
 
-    path = os.path.join(data_dir, "paygo_cost_rate.csv")
+    path = os.path.join(data_dir, "pension_reform_projection.csv")
     if not os.path.exists(path):
         raise FileNotFoundError(f"{path} 파일이 존재하지 않습니다.")
 
     df = pd.read_csv(path, encoding="utf-8-sig")
-    rows = []
-    for _, r in df.iterrows():
-        year = int(r["연도"])
-        paygo_rate_pct = float(r["부과방식비용률(%)"])
-        sys_dep_pct = float(r["제도부양비(%)"])
-        emp_rate_pct = round(paygo_rate_pct * config.EMPLOYEE_CONTRIBUTION_SHARE, 4)
-        emp_monthly_won = round(config.A_VALUE_2026 * (emp_rate_pct / 100.0))
-        emp_monthly_man = round(emp_monthly_won / 10000.0, 1)
+    target = df[df["구분"].astype(str).str.strip() == "13·43(개혁후)"]
+    if target.empty:
+        raise ValueError("'13·43(개혁후)' 행을 찾을 수 없습니다.")
 
-        rows.append(
-            {
-                "year": year,
-                "data_type": "추계",
-                "paygo_rate_pct": paygo_rate_pct,
-                "employee_rate_pct": emp_rate_pct,
-                "system_dependency_pct": sys_dep_pct,
-                "employee_monthly_won": emp_monthly_won,
-                "employee_monthly_man_won": emp_monthly_man,
-            }
-        )
-
-    rows.sort(key=lambda x: x["year"])
-    logger.info("[DATA] paygo_cost_rate.csv 로드 완료 | %d행 (%d~%d년)", len(rows), rows[0]["year"], rows[-1]["year"])
-    if data_dir == "data":
-        _PAYGO_CACHE = rows
-    return rows
-
-
-def calculate_paygo(birth_year: int | None = None, data_dir: str = "data") -> dict:
-    """
-    2026년 실제 보험료율 기준 본인 월 부담액과 부과방식비용률 추계치(2030~2080+)를 비교해 반환한다.
-    """
-    rows = _load_paygo_rows(data_dir)
-
-    # 2026년 실제 보험료율 (9.5% -> 직장가입자 본인 4.75% -> 151,692원)
-    rate_2026_pct = round(config.get_contribution_rate(2026) * 100.0, 2)
-    emp_rate_2026_pct = round(rate_2026_pct * config.EMPLOYEE_CONTRIBUTION_SHARE, 4)
-    monthly_2026_won = round(config.A_VALUE_2026 * (emp_rate_2026_pct / 100.0))
-    monthly_2026_man = round(monthly_2026_won / 10000.0, 1)
-
-    now_2026 = {
-        "year": 2026,
-        "data_type": "실제",
-        "paygo_rate_pct": rate_2026_pct,
-        "employee_rate_pct": emp_rate_2026_pct,
-        "employee_monthly_won": monthly_2026_won,
-        "employee_monthly_man_won": monthly_2026_man,
+    row = target.iloc[0]
+    info = {
+        "label": str(row["구분"]).strip(),
+        "statutory_rate_pct": float(row["보험료율(%)"]),
+        "replacement_rate_pct": float(row["소득대체율(%)"]),
+        "depletion_year": int(row["기금소진연도"]),
+        "peak_year": int(row["최고연도"]),
+        "peak_rate_pct": float(row["필요보험료율_최고(%)"]),
+        "rate_2093_pct": float(row["필요보험료율_2093(%)"]),
+        "balanced_rate_pct": float(row["수지균형보험료율(%)"]),
+        "fund_return_assumption_pct": float(row["기금투자수익률가정(%)"]),
     }
 
-    # 막대 그래프용 시계열: 2026 실제 + 2030·2040·2050·2060·2070·2080 추계
-    chart_series = [now_2026] + [r for r in rows if r["year"] in CHART_PROJECTION_YEARS]
+    logger.info(
+        "[DATA] pension_reform_projection.csv 로드 완료 | 소진=%d년, 최고=%d년(%.1f%%), 2093년=%.1f%%",
+        info["depletion_year"],
+        info["peak_year"],
+        info["peak_rate_pct"],
+        info["rate_2093_pct"],
+    )
+    if data_dir == "data":
+        _REFORM_CACHE = info
+    return info
 
-    # 내 65세 도달 연도 매칭 (보간 없이 가장 가까운 표 연도 사용)
+
+def _build_entry(year: int, total_rate_pct: float, phase: str, base_income: int) -> dict:
+    """총 보험료율(%)로부터 직장인 본인 부담률과 월 부담액을 계산한다."""
+    emp_rate_pct = round(total_rate_pct * config.EMPLOYEE_CONTRIBUTION_SHARE, 4)
+    emp_monthly_won = round(base_income * (emp_rate_pct / 100.0))
+    emp_monthly_man = round(emp_monthly_won / 10000.0, 1)
+    return {
+        "year": year,
+        "phase": phase,  # "소진 전" 또는 "소진 후"
+        "total_rate_pct": round(total_rate_pct, 2),
+        "employee_rate_pct": emp_rate_pct,
+        "employee_monthly_won": emp_monthly_won,
+        "employee_monthly_man_won": emp_monthly_man,
+    }
+
+
+def calculate_paygo(
+    birth_year: int | None = None,
+    monthly_salary: float | None = None,
+    data_dir: str = "data",
+) -> dict:
+    """
+    기금 소진 전(법정 보험료율)과 소진 후(필요 보험료율)의 직장인 본인 월 부담액을 계산한다.
+    월급은 기준소득월액 상·하한(410,000~6,590,000원)으로 잘라서 계산한다.
+    """
+    reform = _load_reform_projection(data_dir)
+    depletion_year = reform["depletion_year"]  # 2071
+
+    input_salary = round(float(monthly_salary)) if monthly_salary is not None else config.A_VALUE_2026
+    if input_salary <= 0:
+        raise ValueError("월급은 0원보다 커야 합니다.")
+
+    base_income = int(max(config.INCOME_FLOOR, min(config.INCOME_CEILING, input_salary)))
+    clamped_type = None
+    clamped_note = None
+    if input_salary > config.INCOME_CEILING:
+        clamped_type = "ceiling"
+        clamped_note = f"상한({config.INCOME_CEILING // 10000:,}만 원) 기준으로 계산했어요"
+    elif input_salary < config.INCOME_FLOOR:
+        clamped_type = "floor"
+        clamped_note = f"하한({config.INCOME_FLOOR // 10000:,}만 원) 기준으로 계산했어요"
+
+    is_default_salary = input_salary == config.A_VALUE_2026
+
+    # 소진 전 막대 (2026, 2030, 2040, 2050, 2060, 2070)
+    pre_entries = [
+        _build_entry(y, config.get_contribution_rate(y) * 100.0, "소진 전", base_income)
+        for y in STATUTORY_BAR_YEARS
+    ]
+
+    # 소진 후 막대 (2079, 2093 — 보간 금지)
+    post_entries = [
+        _build_entry(reform["peak_year"], reform["peak_rate_pct"], "소진 후", base_income),
+        _build_entry(2093, reform["rate_2093_pct"], "소진 후", base_income),
+    ]
+
+    chart_series = pre_entries + post_entries
+
+    entry_2026 = pre_entries[0]
+    entry_2070 = pre_entries[-1]
+    entry_peak = post_entries[0]
+    peak_ratio = round(entry_peak["employee_monthly_won"] / entry_2070["employee_monthly_won"], 1)
+
+    # 내 65세 도달 연도 매칭
     my_65 = None
     if birth_year is not None:
         target_year = int(birth_year) + config.PENSION_START_AGE
-        nearest = min(rows, key=lambda r: (abs(r["year"] - target_year), r["year"]))
-        is_exact = nearest["year"] == target_year
-        ratio_to_2026 = round(nearest["employee_monthly_won"] / monthly_2026_won, 1) if monthly_2026_won > 0 else 0.0
-        my_65 = {
-            "target_year": target_year,
-            "matched_year": nearest["year"],
-            "is_exact_year": is_exact,
-            "basis_label": f"{nearest['year']}년 기준" if not is_exact else f"{nearest['year']}년",
-            "paygo_rate_pct": nearest["paygo_rate_pct"],
-            "employee_rate_pct": nearest["employee_rate_pct"],
-            "employee_monthly_won": nearest["employee_monthly_won"],
-            "employee_monthly_man_won": nearest["employee_monthly_man_won"],
-            "ratio_to_2026": ratio_to_2026,
-        }
+        if target_year < depletion_year:
+            # 2071년 이전이면 그해 법정 보험료
+            stat_rate_pct = config.get_contribution_rate(target_year) * 100.0
+            matched_entry = _build_entry(target_year, stat_rate_pct, "소진 전", base_income)
+            # 그래프에서 가장 가까운 막대 연도(또는 일치 연도) 강조용
+            nearest_bar = min(pre_entries, key=lambda r: (abs(r["year"] - target_year), r["year"]))
+            my_65 = {
+                "target_year": target_year,
+                "matched_year": target_year,
+                "highlight_bar_year": nearest_bar["year"] if target_year in STATUTORY_BAR_YEARS else None,
+                "is_exact_year": True,
+                "basis_label": f"{target_year}년 법정",
+                "phase": "소진 전",
+                "total_rate_pct": matched_entry["total_rate_pct"],
+                "employee_rate_pct": matched_entry["employee_rate_pct"],
+                "employee_monthly_won": matched_entry["employee_monthly_won"],
+                "employee_monthly_man_won": matched_entry["employee_monthly_man_won"],
+                "is_year_2070": target_year == 2070,
+            }
+        else:
+            # 2071년 이후면 가장 가까운 소진 후 연도(2079 또는 2093) 사용 (보간 금지)
+            nearest = min(post_entries, key=lambda r: (abs(r["year"] - target_year), r["year"]))
+            is_exact = nearest["year"] == target_year
+            my_65 = {
+                "target_year": target_year,
+                "matched_year": nearest["year"],
+                "highlight_bar_year": nearest["year"],
+                "is_exact_year": is_exact,
+                "basis_label": f"{nearest['year']}년 기준",
+                "phase": "소진 후",
+                "total_rate_pct": nearest["total_rate_pct"],
+                "employee_rate_pct": nearest["employee_rate_pct"],
+                "employee_monthly_won": nearest["employee_monthly_won"],
+                "employee_monthly_man_won": nearest["employee_monthly_man_won"],
+                "is_year_2070": False,
+            }
 
     logger.info(
-        "[CALC] 부과방식비용률 계산 완료: 2026=%d원, my_65=%s",
-        monthly_2026_won,
-        my_65["matched_year"] if my_65 else None,
+        "[CALC] 기금 소진 전후 보험료 계산 완료: base_income=%d원, 2070=%d원 -> 소진(%d) 후 %d=%d원 (%.1f배)",
+        base_income,
+        entry_2070["employee_monthly_won"],
+        depletion_year,
+        entry_peak["year"],
+        entry_peak["employee_monthly_won"],
+        peak_ratio,
     )
 
     return {
         "a_value_2026": config.A_VALUE_2026,
-        "now_2026": now_2026,
+        "input_salary": input_salary,
+        "base_income": base_income,
+        "is_default_salary": is_default_salary,
+        "clamped_type": clamped_type,
+        "clamped_note": clamped_note,
+        "depletion_year": depletion_year,
+        "fund_return_assumption_pct": reform["fund_return_assumption_pct"],
+        "now_2026": entry_2026,
+        "statutory_2070": entry_2070,
+        "peak_after_depletion": entry_peak,
+        "peak_ratio_to_2070": peak_ratio,
         "my_65": my_65,
         "chart_series": chart_series,
-        "all_rows": rows,
     }

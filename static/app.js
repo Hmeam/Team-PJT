@@ -7,6 +7,8 @@ const state = {
   birthYear: 2005,
   scenario: "중위",
   selectedYear: 2026,
+  paygoSalary: 3193511,
+  prevPaygo: null,
   prevElderlyCount: 0,
   populationData: null,
   pensionData: null,
@@ -339,38 +341,157 @@ const verticalLinePlugin = {
   },
 };
 
-function renderPopulationChart(popData) {
+const depletionDividerPlugin = {
+  id: "depletionDivider",
+  afterDatasetsDraw(chart, _args, opts) {
+    if (!opts || !opts.afterIndex) return;
+    const { ctx, chartArea, scales } = chart;
+    const idxLeft = opts.afterIndex - 1;
+    const idxRight = opts.afterIndex;
+    const x1 = scales.x.getPixelForValue(idxLeft);
+    const x2 = scales.x.getPixelForValue(idxRight);
+    const x = (x1 + x2) / 2;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = "#dc2626";
+    ctx.lineWidth = 2;
+    ctx.moveTo(x, chartArea.top);
+    ctx.lineTo(x, chartArea.bottom);
+    ctx.stroke();
+
+    ctx.fillStyle = "#b91c1c";
+    ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = x > chartArea.right - 130 ? "right" : "center";
+    ctx.fillText(
+      `${opts.depletionYear}년 기금 소진 예상 (기금수익률 ${opts.fundReturnPct}% 가정)`,
+      x,
+      chartArea.top + 14
+    );
+    ctx.restore();
+  },
+};
+
+let paygoAnimId = null;
+
+function formatPaygoCompareText(val2070, valPeak, depletionYear, ratioLabel) {
+  return `2070년까지는 법대로 월 ${val2070.toFixed(1)}만 원 → 기금 소진(${depletionYear}년) 후에는 월 ${valPeak.toFixed(1)}만 원 (${ratioLabel})`;
+}
+
+function renderPopulationChart(popData, animatePaygo = false) {
   const paygo = popData.paygo;
   if (!paygo) return;
 
-  const now = paygo.now_2026;
+  const s2070 = paygo.statutory_2070;
+  const peak = paygo.peak_after_depletion;
   const my65 = paygo.my_65;
   const mainEl = document.getElementById("paygo-compare-main");
-  if (mainEl && now && my65) {
-    const targetTag = my65.is_exact_year
-      ? `내 65세(${my65.target_year})`
-      : `내 65세(${my65.target_year}, ${my65.basis_label})`;
-    mainEl.textContent =
-      `지금(2026) 월 ${now.employee_monthly_man_won.toFixed(1)}만 원 → ${targetTag} 월 ${my65.employee_monthly_man_won.toFixed(1)}만 원 (${my65.ratio_to_2026}배)`;
+  if (mainEl && s2070 && peak) {
+    const ratioLabel = Number.isInteger(paygo.peak_ratio_to_2070)
+      ? `${paygo.peak_ratio_to_2070}배`
+      : `${Math.round(paygo.peak_ratio_to_2070)}배`;
+
+    if (paygoAnimId) {
+      cancelAnimationFrame(paygoAnimId);
+      paygoAnimId = null;
+    }
+
+    const prev2070 = state.prevPaygo?.statutory_2070?.employee_monthly_man_won;
+    const prevPeak = state.prevPaygo?.peak_after_depletion?.employee_monthly_man_won;
+    if (animatePaygo && typeof prev2070 === "number" && typeof prevPeak === "number") {
+      const startTime = performance.now();
+      const durationMs = 800;
+      const to2070 = s2070.employee_monthly_man_won;
+      const toPeak = peak.employee_monthly_man_won;
+
+      function stepPaygo(now) {
+        const progress = Math.min(1, (now - startTime) / durationMs);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const cur2070 = prev2070 + (to2070 - prev2070) * eased;
+        const curPeak = prevPeak + (toPeak - prevPeak) * eased;
+        mainEl.textContent = formatPaygoCompareText(cur2070, curPeak, paygo.depletion_year, ratioLabel);
+        if (progress < 1) {
+          paygoAnimId = requestAnimationFrame(stepPaygo);
+        } else {
+          mainEl.textContent = formatPaygoCompareText(to2070, toPeak, paygo.depletion_year, ratioLabel);
+          paygoAnimId = null;
+        }
+      }
+      paygoAnimId = requestAnimationFrame(stepPaygo);
+    } else {
+      mainEl.textContent = formatPaygoCompareText(
+        s2070.employee_monthly_man_won,
+        peak.employee_monthly_man_won,
+        paygo.depletion_year,
+        ratioLabel
+      );
+    }
+  }
+  state.prevPaygo = paygo;
+
+  const subEl = document.getElementById("paygo-compare-sub");
+  if (subEl) {
+    if (paygo.is_default_salary) {
+      subEl.textContent = "평균 월급(319만 원) 직장인 · 본인 부담분 기준";
+    } else {
+      const manWon = Math.round(paygo.base_income / 10000).toLocaleString("ko-KR");
+      subEl.textContent = `월급 ${manWon}만 원 직장인 · 본인 부담분 기준`;
+    }
+  }
+
+  const clampEl = document.getElementById("paygo-clamp-note");
+  if (clampEl) {
+    if (paygo.clamped_note) {
+      clampEl.textContent = paygo.clamped_note;
+      clampEl.hidden = false;
+    } else {
+      clampEl.textContent = "";
+      clampEl.hidden = true;
+    }
+  }
+
+  const note2070El = document.getElementById("paygo-2070-note");
+  if (note2070El) {
+    note2070El.hidden = !(my65 && my65.is_year_2070);
   }
 
   const ctx = document.getElementById("population-chart").getContext("2d");
   const series = paygo.chart_series || [];
-  const highlightYear = my65 ? my65.matched_year : null;
+  const highlightBarYear = my65 ? my65.highlight_bar_year : null;
 
   const labels = series.map((r) => {
-    const tag = r.year === highlightYear ? " · 내 65세" : "";
-    return `${r.year}(${r.data_type}${tag})`;
+    const tag = r.year === highlightBarYear ? " · 내 65세" : "";
+    return `${r.year}(${r.phase}${tag})`;
   });
   const values = series.map((r) => r.employee_monthly_man_won);
-  const bgColors = series.map((r) => {
-    if (r.year === 2026) return "#10b981";
-    if (r.year === highlightYear) return "#f97316";
-    return "#3b82f6";
-  });
+  const bgColors = series.map((r) => (r.phase === "소진 전" ? "#10b981" : "#ef4444"));
+  const borderColors = series.map((r) => (r.year === highlightBarYear ? "#1e293b" : "transparent"));
+  const borderWidths = series.map((r) => (r.year === highlightBarYear ? 3.5 : 0));
+
+  const firstPostIdx = series.findIndex((r) => r.phase === "소진 후");
+  const suggestedMax = Math.ceil(Math.max(72, ...values) * 1.12);
 
   if (state.popChart) {
-    state.popChart.destroy();
+    state.popChart.data.labels = labels;
+    state.popChart.data.datasets[0].data = values;
+    state.popChart.data.datasets[0].backgroundColor = bgColors;
+    state.popChart.data.datasets[0].borderColor = borderColors;
+    state.popChart.data.datasets[0].borderWidth = borderWidths;
+    state.popChart.options.plugins.depletionDivider = {
+      afterIndex: firstPostIdx > 0 ? firstPostIdx : null,
+      depletionYear: paygo.depletion_year,
+      fundReturnPct: paygo.fund_return_assumption_pct,
+    };
+    state.popChart.options.plugins.tooltip.callbacks.label = (c) => {
+      const item = series[c.dataIndex];
+      if (!item) return "";
+      return `본인 월 ${fmtWon(item.employee_monthly_won)} (${item.employee_monthly_man_won.toFixed(1)}만 원, 본인부담률 ${item.employee_rate_pct}%)`;
+    };
+    state.popChart.options.scales.y.suggestedMax = suggestedMax;
+    state.popChart.update();
+    console.log(`[CHART] 기금 소진 전후 막대 그래프 업데이트 완료 (월급=${paygo.base_income}, 강조연도=${highlightBarYear})`);
+    return;
   }
 
   state.popChart = new Chart(ctx, {
@@ -382,6 +503,8 @@ function renderPopulationChart(popData) {
           label: "직장인 본인 월 부담액 (만 원)",
           data: values,
           backgroundColor: bgColors,
+          borderColor: borderColors,
+          borderWidth: borderWidths,
           borderRadius: 8,
           maxBarThickness: 54,
         },
@@ -392,6 +515,11 @@ function renderPopulationChart(popData) {
       maintainAspectRatio: false,
       plugins: {
         legend: { display: false },
+        depletionDivider: {
+          afterIndex: firstPostIdx > 0 ? firstPostIdx : null,
+          depletionYear: paygo.depletion_year,
+          fundReturnPct: paygo.fund_return_assumption_pct,
+        },
         tooltip: {
           callbacks: {
             label: (c) => {
@@ -405,12 +533,14 @@ function renderPopulationChart(popData) {
       scales: {
         y: {
           beginAtZero: true,
+          suggestedMax,
           title: { display: true, text: "직장인 본인 월 부담액 (만 원)" },
         },
       },
     },
+    plugins: [depletionDividerPlugin],
   });
-  console.log(`[CHART] 부과방식비용률 막대 그래프 렌더링 완료 (강조연도=${highlightYear})`);
+  console.log(`[CHART] 기금 소진 전후 막대 그래프 렌더링 완료 (강조연도=${highlightBarYear})`);
 }
 
 function updateSliderPins(target65) {
@@ -444,13 +574,17 @@ function updateSliderPins(target65) {
   }
 }
 
-async function fetchPopulation() {
+async function fetchPopulation(options = {}) {
   try {
-    console.log(`[POPULATION] 요청: scenario=${state.scenario}, birth_year=${state.birthYear}`);
+    console.log(`[POPULATION] 요청: scenario=${state.scenario}, birth_year=${state.birthYear}, salary=${state.paygoSalary}`);
     const res = await fetch("/api/population", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scenario: state.scenario, birth_year: state.birthYear }),
+      body: JSON.stringify({
+        scenario: state.scenario,
+        birth_year: state.birthYear,
+        salary: state.paygoSalary,
+      }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "인구 조회 오류");
@@ -473,7 +607,7 @@ async function fetchPopulation() {
       data.series.find((s) => s.year === state.selectedYear) ||
       data.series[data.series.length - 1];
     renderShoulderStage(yearItem);
-    renderPopulationChart(data);
+    renderPopulationChart(data, Boolean(options.animatePaygo));
   } catch (err) {
     console.error("[ERROR] 인구 데이터 조회 실패:", err);
   }
@@ -1276,6 +1410,52 @@ document.addEventListener("DOMContentLoaded", async () => {
       animateSliderToYear(Number(btn.dataset.year));
     });
   });
+
+  // 탭1 섹션3: 보험료 그래프 월급 입력 및 [적용]
+  const paygoSalaryInput = document.getElementById("paygo-salary-input");
+  const paygoApplyBtn = document.getElementById("paygo-apply-btn");
+  const paygoDirtyMsg = document.getElementById("paygo-dirty-msg");
+  const paygoErrorMsg = document.getElementById("paygo-salary-error");
+
+  if (paygoSalaryInput && paygoApplyBtn) {
+    paygoSalaryInput.addEventListener("input", () => {
+      if (paygoErrorMsg) {
+        paygoErrorMsg.hidden = true;
+        paygoErrorMsg.textContent = "";
+      }
+      if (paygoDirtyMsg) paygoDirtyMsg.hidden = false;
+      paygoApplyBtn.classList.add("dirty");
+    });
+
+    paygoSalaryInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        paygoApplyBtn.click();
+      }
+    });
+
+    paygoApplyBtn.addEventListener("click", async () => {
+      const rawVal = String(paygoSalaryInput.value || "").trim();
+      const cleaned = rawVal.replace(/,/g, "");
+      if (!rawVal || !/^\d+$/.test(cleaned) || Number(cleaned) <= 0) {
+        if (paygoErrorMsg) {
+          paygoErrorMsg.textContent = "1원 이상의 올바른 월급 숫자를 입력해 주세요.";
+          paygoErrorMsg.hidden = false;
+        }
+        return;
+      }
+
+      if (paygoErrorMsg) {
+        paygoErrorMsg.hidden = true;
+        paygoErrorMsg.textContent = "";
+      }
+      if (paygoDirtyMsg) paygoDirtyMsg.hidden = true;
+      paygoApplyBtn.classList.remove("dirty");
+
+      state.paygoSalary = Number(cleaned);
+      await fetchPopulation({ animatePaygo: true });
+    });
+  }
 
   // 탭2: 연금 계산 폼
   document.getElementById("pension-form").addEventListener("submit", handlePensionSubmit);

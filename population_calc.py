@@ -121,6 +121,7 @@ def verify_old_age_dependency(
 def calculate_population(
     scenario: str = "중위",
     birth_year: int | None = None,
+    monthly_salary: float | None = None,
     data_dir: str = "data",
 ) -> dict:
     """
@@ -205,7 +206,11 @@ def calculate_population(
         verification["max_diff"],
     )
 
-    paygo_data = paygo_calc.calculate_paygo(birth_year=birth_year, data_dir=data_dir)
+    paygo_data = paygo_calc.calculate_paygo(
+        birth_year=birth_year,
+        monthly_salary=monthly_salary,
+        data_dir=data_dir,
+    )
 
     return {
         "scenario": scenario,
