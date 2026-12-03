@@ -12,3 +12,6 @@ __pycache__/
 Thumbs.db
 .vscode/
 .idea/
+
+# 디자인 참고 이미지
+design_ref/
