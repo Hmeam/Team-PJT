@@ -1514,7 +1514,7 @@ button {
 
 .asset-cards-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 10px;
   margin-bottom: 14px;
 }
@@ -1544,6 +1544,7 @@ button {
   font-size: var(--fs-card);
   font-weight: 800;
   color: var(--primary);
+  white-space: nowrap;
 }
 
 /* 노후 자금 방정식 막대 + 카드 2개 나란히 */
@@ -1985,7 +1986,6 @@ button {
 
 .crisis-table-wrap {
   width: 100%;
-  overflow-x: auto;
   background: #ffffff;
   border-radius: 10px;
   border: 1px solid #fecaca;
@@ -1993,6 +1993,7 @@ button {
 
 .crisis-compare-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: var(--fs-label);
   font-variant-numeric: tabular-nums;
@@ -2091,7 +2092,7 @@ button {
 
 .crisis-weight-row {
   display: grid;
-  grid-template-columns: 44px 52px 20px 56px 96px;
+  grid-template-columns: 44px 56px 24px 60px minmax(0, 1fr);
   align-items: center;
   font-size: var(--fs-label);
 }
@@ -2103,6 +2104,7 @@ button {
 .crisis-weight-init,
 .crisis-weight-ret {
   text-align: right;
+  white-space: nowrap;
 }
 
 .crisis-weight-arrow {
@@ -2113,6 +2115,7 @@ button {
 .crisis-weight-diff {
   text-align: right;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .crisis-weight-diff.up {
@@ -2162,7 +2165,7 @@ button {
   display: none;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 959px) {
   .crisis-weights-grid {
     grid-template-columns: 1fr;
   }
@@ -2302,24 +2305,11 @@ button {
   font-size: var(--fs-note);
 }
 
-/* 넓은 화면(1100px 이상): ②탭 좌측 입력(고정) + 우측 결과 2단 구조 */
-@media (min-width: 1100px) {
-  .app-shell:has(#tab-2.active) {
-    max-width: 1240px;
-  }
-  .tab-2-layout {
-    display: grid;
-    grid-template-columns: 410px minmax(0, 1fr);
-    gap: 24px;
-    align-items: start;
-  }
-  .tab-2-sidebar {
-    position: sticky;
-    top: 20px;
-  }
-  .tab-2-main {
-    min-width: 0;
-  }
+.retire-total-card strong,
+.pension-total-card strong,
+.plan-stat-card strong,
+.equation-header strong {
+  white-space: nowrap;
 }
 
 /* 모바일 반응형 */
@@ -2336,7 +2326,6 @@ button {
   .equation-cards-2,
   .plan-summary-grid,
   .living-benchmarks,
-  .asset-cards-grid,
   .result-meta-grid {
     grid-template-columns: 1fr;
   }
@@ -2354,8 +2343,22 @@ button {
   .card {
     padding: 20px 16px;
   }
+  .crisis-summary {
+    padding: 12px;
+  }
+  .crisis-compare-table {
+    font-size: 11px;
+    table-layout: auto;
+  }
+  .crisis-compare-table th,
+  .crisis-compare-table td {
+    padding: 7px 4px;
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
   .crisis-weight-row {
-    grid-template-columns: 36px 40px 16px 48px minmax(0, 1fr);
+    grid-template-columns: 36px 48px 16px 52px minmax(0, 1fr);
     font-size: var(--fs-sm);
   }
 }
