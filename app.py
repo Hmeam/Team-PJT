@@ -294,7 +294,12 @@ def api_assumptions():
             }
         )
 
-    return jsonify({"items": items})
+    defaults = {
+        "wage_growth_pct": round(config.DEFAULT_WAGE_GROWTH_RATE * 100, 1),
+        "inflation_rate_pct": round(config.DEFAULT_INFLATION_RATE * 100, 1),
+        "life_expectancy": config.DEFAULT_LIFE_EXPECTANCY,
+    }
+    return jsonify({"items": items, "defaults": defaults})
 
 
 @app.route("/api/population", methods=["POST"])

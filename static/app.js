@@ -760,28 +760,6 @@ function animateCount(el, fromVal, toVal, durationMs = 800) {
   requestAnimationFrame(step);
 }
 
-function formatDiffLabel(diffVal) {
-  const abs = Math.abs(Math.round(diffVal));
-  if (abs >= 10000) {
-    return `${Math.round(abs / 10000).toLocaleString("ko-KR")}만 원`;
-  }
-  return `${abs.toLocaleString("ko-KR")}원`;
-}
-
-function renderDeltaBadge(badgeEl, diffVal) {
-  if (!badgeEl) return;
-  if (diffVal === null || diffVal === undefined || Math.round(diffVal) === 0) {
-    badgeEl.hidden = true;
-    badgeEl.className = "delta-badge";
-    badgeEl.textContent = "";
-    return;
-  }
-  const isUp = diffVal > 0;
-  badgeEl.hidden = false;
-  badgeEl.className = `delta-badge ${isUp ? "delta-up" : "delta-down"}`;
-  badgeEl.textContent = `${isUp ? "▲" : "▼"} ${formatDiffLabel(diffVal)}`;
-}
-
 function flashCard(cardEl) {
   if (!cardEl) return;
   cardEl.classList.remove("card-updated");
@@ -1182,10 +1160,7 @@ async function fetchPlan(options = {}) {
     }
 
     const totalEl = document.getElementById("retire-total-present");
-    const totalDeltaEl = document.getElementById("retire-total-delta");
     const reqEl = document.getElementById("plan-required-saving");
-    const reqDeltaEl = document.getElementById("plan-required-delta");
-    const depDeltaEl = document.getElementById("plan-depletion-delta");
 
     const showDelta = Boolean(animateChange && prevPlan);
     renderAssetCards(state.returnsData, data, prevPlan, showDelta);
@@ -1193,53 +1168,92 @@ async function fetchPlan(options = {}) {
     if (showDelta) {
       const totalDiff = data.at_retire_balance_present - prevPlan.at_retire_balance_present;
       animateCount(totalEl, prevPlan.at_retire_balance_present, data.at_retire_balance_present, 800);
-      renderDeltaBadge(totalDeltaEl, totalDiff);
       if (Math.round(totalDiff) !== 0) flashCard(document.getElementById("retire-total-card"));
 
       const reqDiff = data.required_monthly_saving - prevPlan.required_monthly_saving;
       animateCount(reqEl, prevPlan.required_monthly_saving, data.required_monthly_saving, 800);
-      renderDeltaBadge(reqDeltaEl, reqDiff);
       if (Math.round(reqDiff) !== 0) flashCard(document.getElementById("plan-required-card"));
 
       if (prevPlan.depletion_age !== data.depletion_age) {
-        const oldDep = prevPlan.depletion_age ? `${prevPlan.depletion_age}세` : `${prevPlan.life_expectancy}세 유지`;
-        const newDep = data.depletion_age ? `${data.depletion_age}세` : `${data.life_expectancy}세 유지`;
-        depDeltaEl.hidden = false;
-        depDeltaEl.textContent = `소진 나이 ${oldDep} → ${newDep}`;
         flashCard(document.getElementById("plan-depletion-card"));
-      } else {
-        depDeltaEl.hidden = true;
       }
     } else {
       totalEl.textContent = fmtWon(data.at_retire_balance_present);
-      totalDeltaEl.hidden = true;
       reqEl.textContent = fmtWon(data.required_monthly_saving);
-      reqDeltaEl.hidden = true;
-      depDeltaEl.hidden = true;
     }
 
     const crisisSummary = document.getElementById("crisis-summary");
     if (data.crisis_enabled && data.crisis_comparison) {
       const cc = data.crisis_comparison;
-      if (!cc.normal.depletion_age && !cc.crisis.depletion_age) {
-        const normalFinal = cc.normal.final_balance_present;
-        const crisisFinal = cc.crisis.final_balance_present;
-        const diffFinal = Math.max(0, normalFinal - crisisFinal);
-        document.getElementById("crisis-diff-text").textContent =
-          `90세 잔액 ${fmtWon(normalFinal)} → ${fmtWon(crisisFinal)} (−${fmtWon(diffFinal)})`;
-      } else {
-        const normalStr = cc.normal.depletion_age ? `${cc.normal.depletion_age}세` : `${data.life_expectancy}세+`;
-        const crisisStr = cc.crisis.depletion_age ? `${cc.crisis.depletion_age}세` : `${data.life_expectancy}세+`;
-        document.getElementById("crisis-diff-text").textContent =
-          `소진 나이 ${normalStr} → ${crisisStr} (${cc.depletion_age_diff_years}년 당겨짐)`;
-      }
-      document.getElementById("crisis-loss-text").textContent =
-        `은퇴 시점 손실액: ${fmtWon(cc.retire_loss_present)} (오늘 가치)`;
 
-      const w0 = data.weights_pct || {};
-      const wRet = data.at_retire_weights_pct || w0;
-      document.getElementById("crisis-weights-note").textContent =
-        `처음 비중 ${Math.round(w0.deposit)}·${Math.round(w0.bond)}·${Math.round(w0.stock)} → 은퇴 시 ${wRet.deposit}·${wRet.bond}·${wRet.stock} (리밸런싱 없이 그냥 둔 경우)`;
+      // [1] 자산별 위기 전후 비교 표
+      const tbody = document.getElementById("crisis-compare-tbody");
+      if (tbody && cc.asset_comparison && Array.isArray(cc.asset_comparison.rows)) {
+        tbody.innerHTML = cc.asset_comparison.rows
+          .map((row) => {
+            const trCls = row.key === "total" ? " class=\"is-total\"" : "";
+            const chgCls = row.change_present < 0 ? " class=\"crisis-change-neg\"" : "";
+            return `
+              <tr${trCls}>
+                <td>${row.label}</td>
+                <td>${fmtWon(row.before_present)}</td>
+                <td>${fmtWon(row.after_present)}</td>
+                <td${chgCls}>${row.change_text}</td>
+              </tr>
+            `;
+          })
+          .join("");
+      }
+
+      // [2] 90세까지 충분한지 판정 (평상시 / 위기 시)
+      const normalSuffEl = document.getElementById("crisis-suff-normal");
+      const crisisSuffEl = document.getElementById("crisis-suff-crisis");
+      if (normalSuffEl && cc.normal?.sufficiency) {
+        normalSuffEl.textContent = cc.normal.sufficiency.label;
+      }
+      if (crisisSuffEl && cc.crisis?.sufficiency) {
+        crisisSuffEl.textContent = cc.crisis.sufficiency.label;
+      }
+
+      // [3] 자산 비중 변화 표시
+      const weightsListEl = document.getElementById("crisis-weights-list");
+      const stockWarnEl = document.getElementById("crisis-stock-warn");
+      if (weightsListEl && cc.weight_changes && Array.isArray(cc.weight_changes.items)) {
+        weightsListEl.innerHTML = cc.weight_changes.items
+          .map((item) => {
+            const initStr = `${Number(item.initial_pct).toFixed(0)}%`;
+            const retStr = `${Number(item.retire_pct).toFixed(1)}%`;
+            let diffStr = "(0.0%p)";
+            let diffCls = "";
+            if (item.direction === "up") {
+              diffStr = `(▲${Math.abs(item.diff_pct_p).toFixed(1)}%p)`;
+              diffCls = "up";
+            } else if (item.direction === "down") {
+              diffStr = `(▼${Math.abs(item.diff_pct_p).toFixed(1)}%p)`;
+              diffCls = "down";
+            }
+            return `
+              <div class="crisis-weight-row">
+                <span class="crisis-weight-name">${item.label}</span>
+                <span class="crisis-weight-init">${initStr}</span>
+                <span class="crisis-weight-arrow">→</span>
+                <span class="crisis-weight-ret">${retStr}</span>
+                <span class="crisis-weight-diff ${diffCls}">${diffStr}</span>
+              </div>
+            `;
+          })
+          .join("");
+      }
+      if (stockWarnEl && cc.weight_changes) {
+        if (cc.weight_changes.stock_increased && cc.weight_changes.stock_increase_note) {
+          stockWarnEl.textContent = cc.weight_changes.stock_increase_note;
+          stockWarnEl.hidden = false;
+        } else {
+          stockWarnEl.textContent = "";
+          stockWarnEl.hidden = true;
+        }
+      }
+
       crisisSummary.hidden = false;
     } else {
       crisisSummary.hidden = true;
@@ -1302,6 +1316,16 @@ async function fetchAssumptions() {
   try {
     const res = await fetch("/api/assumptions");
     const data = await res.json();
+    if (data.defaults) {
+      const wageEl = document.getElementById("wage-growth-input");
+      const infEl = document.getElementById("inflation-input");
+      if (wageEl && data.defaults.wage_growth_pct !== undefined) {
+        wageEl.value = String(data.defaults.wage_growth_pct);
+      }
+      if (infEl && data.defaults.inflation_rate_pct !== undefined) {
+        infEl.value = String(data.defaults.inflation_rate_pct);
+      }
+    }
     const tbody = document.getElementById("assumptions-tbody");
     tbody.innerHTML = "";
     data.items.forEach((it) => {

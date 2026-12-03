@@ -383,7 +383,6 @@
             <span id="retire-total-label">내 은퇴 시 자산 합계 (오늘 가치)</span>
             <div class="retire-total-right">
               <strong id="retire-total-present">-원</strong>
-              <span class="delta-badge" id="retire-total-delta" hidden></span>
             </div>
           </div>
 
@@ -402,13 +401,11 @@
           <div class="plan-stat-card" id="plan-required-card">
             <span>기대수명까지 유지하려면 필요한 월 저축</span>
             <strong id="plan-required-saving">-원</strong>
-            <span class="delta-badge" id="plan-required-delta" hidden></span>
             <small class="saving-compare-note" id="plan-saving-compare" hidden></small>
           </div>
           <div class="plan-stat-card" id="plan-depletion-card">
             <span>자산 소진 예상 나이</span>
             <strong id="plan-depletion-age">-</strong>
-            <span class="delta-badge delta-neutral" id="plan-depletion-delta" hidden></span>
             <small class="depletion-note" id="plan-depletion-note" hidden></small>
           </div>
         </div>
@@ -419,9 +416,37 @@
             은퇴 직후 2008년 같은 폭락이 오면?
           </button>
           <div class="crisis-summary" id="crisis-summary" hidden>
-            <span id="crisis-diff-text">-</span>
-            <span id="crisis-loss-text">-</span>
-            <span class="crisis-basis-note" id="crisis-weights-note">-</span>
+            <div class="crisis-table-wrap">
+              <table class="crisis-compare-table">
+                <thead>
+                  <tr>
+                    <th>자산</th>
+                    <th>위기 전(은퇴 시점)</th>
+                    <th>위기 후(폭락 직후)</th>
+                    <th>변화 금액</th>
+                  </tr>
+                </thead>
+                <tbody id="crisis-compare-tbody"></tbody>
+              </table>
+            </div>
+
+            <div class="crisis-sufficiency-box">
+              <div class="crisis-suff-row">
+                <span class="crisis-suff-tag">평상시</span>
+                <span class="crisis-suff-text" id="crisis-suff-normal">-</span>
+              </div>
+              <div class="crisis-suff-row">
+                <span class="crisis-suff-tag is-crisis">위기 시</span>
+                <span class="crisis-suff-text" id="crisis-suff-crisis">-</span>
+              </div>
+            </div>
+
+            <div class="crisis-weights-box">
+              <strong class="crisis-weights-title">자산 비중 변화 (리밸런싱 없이 그냥 둔 경우)</strong>
+              <div class="crisis-weights-list" id="crisis-weights-list"></div>
+              <p class="crisis-stock-warn" id="crisis-stock-warn" hidden></p>
+            </div>
+
             <span class="crisis-basis-note" id="crisis-basis-note">2008년 금융위기 때 주식 최대 낙폭 −54.5% 기준</span>
           </div>
         </div>
