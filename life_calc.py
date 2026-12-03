@@ -115,10 +115,16 @@ def _simulate_trajectory(
     monthly_pension_present: float,
     inflation_rate: float,
     stock_crisis_mdd_rate: float = 0.0,
+    post_retire_cagr: float | None = None,
 ) -> tuple[list[dict], int | None, float, int]:
     """리밸런싱 없이 자산별로 따로 굴려 (연도별 타임라인, 소진 나이, 최종 명목 잔액, 소진 후 부족액 현재가치)을 반환한다."""
     asset_keys = list(norm_weights.keys())
     monthly_returns = {k: (1.0 + asset_cagrs[k]) ** (1.0 / 12.0) - 1.0 for k in asset_keys}
+    post_retire_monthly_return = (
+        (1.0 + post_retire_cagr) ** (1.0 / 12.0) - 1.0
+        if post_retire_cagr is not None
+        else None
+    )
     total_years = max(0, life_expectancy - current_age)
     retire_shock_month = max(1, (retire_age - current_age) * 12 + 1)
     shock_applied = False
@@ -126,7 +132,7 @@ def _simulate_trajectory(
     balances_nominal = {k: float(current_assets) * norm_weights[k] for k in asset_keys}
     total_nominal = sum(balances_nominal.values())
     depletion_age = None
-    depleted = total_nominal <= 0 and total_years > 0
+    depleted = False
     shortfall_present_acc = 0.0
 
     def _phase_for_age(age: int) -> str:
@@ -186,9 +192,13 @@ def _simulate_trajectory(
                     balances_nominal["stock"] *= max(0.0, 1.0 + stock_crisis_mdd_rate)
                 shock_applied = True
 
-            # 각 자산은 자기 수익률로만 불어남
-            for k in asset_keys:
-                balances_nominal[k] *= 1.0 + monthly_returns[k]
+            # 은퇴 전은 자산별 수익률, 은퇴 후는 보수적 수익률(채권 CAGR) 적용
+            if age_int < retire_age or post_retire_monthly_return is None:
+                for k in asset_keys:
+                    balances_nominal[k] *= 1.0 + monthly_returns[k]
+            else:
+                for k in asset_keys:
+                    balances_nominal[k] *= 1.0 + post_retire_monthly_return
 
             if age_int < retire_age:
                 # 은퇴 전: 월 저축액을 비중대로 각 자산에 나눠 넣음
@@ -219,7 +229,7 @@ def _simulate_trajectory(
                             balances_nominal[k] = max(0.0, balances_nominal[k] - net_withdrawal * share)
 
             total_nominal = sum(balances_nominal.values())
-            if total_nominal <= 0:
+            if age_int >= retire_age and total_nominal <= 0:
                 total_nominal = 0.0
                 depleted = True
                 if depletion_age is None:
@@ -243,6 +253,162 @@ def _simulate_trajectory(
             )
 
     return timeline, depletion_age, total_nominal, round(shortfall_present_acc)
+
+
+def _rebalance_weights_for_age(age: int, user_weights: dict[str, float]) -> dict[str, float]:
+    """100−나이 법칙(경험칙)에 따라 해당 나이의 목표 자산 비중을 계산한다."""
+    target_stock = min(user_weights.get("stock", 0.0), max(0.0, (100.0 - float(age)) / 100.0))
+    rem = max(0.0, 1.0 - target_stock)
+    dep_w = user_weights.get("deposit", 0.0)
+    bond_w = user_weights.get("bond", 0.0)
+    dep_bond_sum = dep_w + bond_w
+    if dep_bond_sum > 0:
+        target_dep = rem * (dep_w / dep_bond_sum)
+        target_bond = rem * (bond_w / dep_bond_sum)
+    else:
+        target_dep = rem * 0.5
+        target_bond = rem * 0.5
+    return {"deposit": target_dep, "bond": target_bond, "stock": target_stock}
+
+
+def _simulate_rebalanced_trajectory(
+    current_age: int,
+    retire_age: int,
+    life_expectancy: int,
+    current_assets: float,
+    monthly_saving: float,
+    norm_weights: dict[str, float],
+    asset_cagrs: dict[str, float],
+    target_monthly_living: float,
+    monthly_pension_present: float,
+    inflation_rate: float,
+    stock_crisis_mdd_rate: float = 0.0,
+    post_retire_cagr: float | None = None,
+) -> tuple[list[dict], int | None, float, int, int, int]:
+    """매년 100−나이 법칙으로 리밸런싱하여 (타임라인, 소진 나이, 최종 명목 잔액, 부족액, 은퇴시총액, 은퇴시주식액)을 반환한다."""
+    asset_keys = list(norm_weights.keys())
+    monthly_returns = {k: (1.0 + asset_cagrs[k]) ** (1.0 / 12.0) - 1.0 for k in asset_keys}
+    post_retire_monthly_return = (
+        (1.0 + post_retire_cagr) ** (1.0 / 12.0) - 1.0
+        if post_retire_cagr is not None
+        else None
+    )
+    total_years = max(0, life_expectancy - current_age)
+    retire_shock_month = max(1, (retire_age - current_age) * 12 + 1)
+    shock_applied = False
+
+    init_weights = _rebalance_weights_for_age(current_age, norm_weights)
+    balances_nominal = {k: float(current_assets) * init_weights[k] for k in asset_keys}
+    total_nominal = sum(balances_nominal.values())
+    depletion_age = None
+    depleted = False
+    shortfall_present_acc = 0.0
+    retire_total_present = round(total_nominal)
+    retire_stock_present = round(balances_nominal.get("stock", 0.0))
+
+    def _phase_for_age(age: int) -> str:
+        if age < retire_age:
+            return "축적기"
+        if age < config.PENSION_START_AGE:
+            return "은퇴공백기"
+        return "연금수령기"
+
+    def _present_val(nom: float, inf_factor: float) -> int:
+        return round(nom / inf_factor) if inf_factor > 0 else round(nom)
+
+    timeline = [
+        {
+            "age": current_age,
+            "balance_nominal": round(max(0.0, total_nominal)),
+            "balance_present": max(0, round(total_nominal)),
+            "phase": _phase_for_age(current_age),
+        }
+    ]
+
+    year_weights = init_weights
+    for m in range(1, total_years * 12 + 1):
+        age_float = current_age + (m - 1) / 12.0
+        age_int = int(age_float)
+        inflation_factor = (1.0 + inflation_rate) ** (m / 12.0)
+        prev_inf_factor = (1.0 + inflation_rate) ** ((m - 1) / 12.0)
+
+        if not depleted:
+            if m % 12 == 1:
+                year_weights = _rebalance_weights_for_age(age_int, norm_weights)
+                tot_before_reb = sum(balances_nominal.values())
+                for k in asset_keys:
+                    balances_nominal[k] = tot_before_reb * year_weights[k]
+
+            if m == retire_shock_month:
+                retire_total_present = max(0, _present_val(sum(balances_nominal.values()), prev_inf_factor))
+                retire_stock_present = max(0, _present_val(balances_nominal.get("stock", 0.0), prev_inf_factor))
+                if stock_crisis_mdd_rate < 0 and not shock_applied:
+                    if "stock" in balances_nominal:
+                        balances_nominal["stock"] *= max(0.0, 1.0 + stock_crisis_mdd_rate)
+                    shock_applied = True
+
+            if age_int < retire_age or post_retire_monthly_return is None:
+                for k in asset_keys:
+                    balances_nominal[k] *= 1.0 + monthly_returns[k]
+            else:
+                for k in asset_keys:
+                    balances_nominal[k] *= 1.0 + post_retire_monthly_return
+
+            if age_int < retire_age:
+                saving_now = monthly_saving * inflation_factor
+                for k in asset_keys:
+                    balances_nominal[k] += saving_now * year_weights[k]
+            else:
+                pension_now = (
+                    monthly_pension_present * inflation_factor
+                    if age_int >= config.PENSION_START_AGE
+                    else 0.0
+                )
+                living_now = target_monthly_living * inflation_factor
+                net_withdrawal = max(0.0, living_now - pension_now)
+                total_before = sum(balances_nominal.values())
+
+                if net_withdrawal > 0:
+                    if total_before <= 0:
+                        shortfall_present_acc += net_withdrawal / inflation_factor
+                    elif net_withdrawal >= total_before:
+                        shortfall_present_acc += (net_withdrawal - total_before) / inflation_factor
+                        for k in asset_keys:
+                            balances_nominal[k] = 0.0
+                    else:
+                        for k in asset_keys:
+                            share = balances_nominal[k] / total_before
+                            balances_nominal[k] = max(0.0, balances_nominal[k] - net_withdrawal * share)
+
+            total_nominal = sum(balances_nominal.values())
+            if age_int >= retire_age and total_nominal <= 0:
+                total_nominal = 0.0
+                depleted = True
+                if depletion_age is None:
+                    depletion_age = int(current_age + m / 12.0)
+        elif age_int >= retire_age:
+            pension_pres = monthly_pension_present if age_int >= config.PENSION_START_AGE else 0.0
+            shortfall_present_acc += max(0.0, target_monthly_living - pension_pres)
+
+        if m % 12 == 0:
+            age_year = current_age + (m // 12)
+            timeline.append(
+                {
+                    "age": age_year,
+                    "balance_nominal": round(total_nominal),
+                    "balance_present": max(0, _present_val(total_nominal, inflation_factor)),
+                    "phase": _phase_for_age(age_year),
+                }
+            )
+
+    return (
+        timeline,
+        depletion_age,
+        total_nominal,
+        round(shortfall_present_acc),
+        retire_total_present,
+        retire_stock_present,
+    )
 
 
 def plan_lifecycle(
@@ -285,6 +451,8 @@ def plan_lifecycle(
         norm_weights[k] * asset_cagrs[k] for k in asset_keys
     )
 
+    post_retire_cagr = asset_cagrs[config.POST_RETIRE_RETURN]
+
     timeline, depletion_age, final_balance_nominal, normal_shortfall_present = _simulate_trajectory(
         current_age=current_age,
         retire_age=retire_age,
@@ -296,6 +464,7 @@ def plan_lifecycle(
         target_monthly_living=target_monthly_living,
         monthly_pension_present=monthly_pension_present,
         inflation_rate=inflation_rate,
+        post_retire_cagr=post_retire_cagr,
     )
 
     # 목표(기대수명까지 자산 >= 0 유지) 달성에 필요한 최소 월 저축액 이분 탐색
@@ -305,6 +474,7 @@ def plan_lifecycle(
         _, dep_zero, _, _ = _simulate_trajectory(
             current_age, retire_age, life_expectancy, current_assets, 0.0,
             norm_weights, asset_cagrs, target_monthly_living, monthly_pension_present, inflation_rate,
+            post_retire_cagr=post_retire_cagr,
         )
         if dep_zero is None:
             required_monthly_saving = 0
@@ -315,6 +485,7 @@ def plan_lifecycle(
                 _, dep_mid, _, _ = _simulate_trajectory(
                     current_age, retire_age, life_expectancy, current_assets, mid,
                     norm_weights, asset_cagrs, target_monthly_living, monthly_pension_present, inflation_rate,
+                    post_retire_cagr=post_retire_cagr,
                 )
                 if dep_mid is None:
                     high = mid
@@ -413,6 +584,7 @@ def plan_lifecycle(
             monthly_pension_present=monthly_pension_present,
             inflation_rate=inflation_rate,
             stock_crisis_mdd_rate=stock_mdd_rate,
+            post_retire_cagr=post_retire_cagr,
         )
         crisis_final_entry = crisis_timeline[-1]
 
@@ -500,6 +672,125 @@ def plan_lifecycle(
             )
         stock_increased = at_retire_weights_pct.get("stock", 0.0) > initial_weights_pct.get("stock", 0.0)
 
+        # 매년 리밸런싱한 경우 (100−나이 법칙) 비교 시뮬레이션
+        _, _, _, _, reb_retire_present, _ = _simulate_rebalanced_trajectory(
+            current_age=current_age,
+            retire_age=retire_age,
+            life_expectancy=life_expectancy,
+            current_assets=current_assets,
+            monthly_saving=monthly_saving,
+            norm_weights=norm_weights,
+            asset_cagrs=asset_cagrs,
+            target_monthly_living=target_monthly_living,
+            monthly_pension_present=monthly_pension_present,
+            inflation_rate=inflation_rate,
+            stock_crisis_mdd_rate=0.0,
+            post_retire_cagr=post_retire_cagr,
+        )
+        reb_crisis_tl, reb_crisis_dep, _, reb_crisis_shortfall, _, reb_stock_at_retire = _simulate_rebalanced_trajectory(
+            current_age=current_age,
+            retire_age=retire_age,
+            life_expectancy=life_expectancy,
+            current_assets=current_assets,
+            monthly_saving=monthly_saving,
+            norm_weights=norm_weights,
+            asset_cagrs=asset_cagrs,
+            target_monthly_living=target_monthly_living,
+            monthly_pension_present=monthly_pension_present,
+            inflation_rate=inflation_rate,
+            stock_crisis_mdd_rate=stock_mdd_rate,
+            post_retire_cagr=post_retire_cagr,
+        )
+        reb_retire_w = _rebalance_weights_for_age(retire_age, norm_weights)
+        reb_retire_weights_pct = {}
+        acc_rw = 0.0
+        for idx, k in enumerate(asset_keys):
+            if idx < len(asset_keys) - 1:
+                rw = round(reb_retire_w[k] * 100.0, 1)
+                reb_retire_weights_pct[k] = rw
+                acc_rw += rw
+            else:
+                reb_retire_weights_pct[k] = round(max(0.0, 100.0 - acc_rw), 1)
+
+        reb_weight_items = []
+        for k in asset_keys:
+            init_w = initial_weights_pct[k]
+            ret_w = reb_retire_weights_pct[k]
+            diff_p = round(ret_w - init_w, 1)
+            reb_weight_items.append(
+                {
+                    "key": k,
+                    "label": asset_label_map[k],
+                    "initial_pct": init_w,
+                    "retire_pct": ret_w,
+                    "diff_pct_p": diff_p,
+                    "direction": "up" if diff_p > 0 else ("down" if diff_p < 0 else "flat"),
+                }
+            )
+
+        reb_loss_present = round(reb_stock_at_retire * abs(stock_mdd_rate))
+        reb_after_crisis_present = max(0, reb_retire_present - reb_loss_present)
+        reb_crisis_final_present = reb_crisis_tl[-1]["balance_present"]
+
+        def _crisis_outcome_text(dep_age: int | None, fin_pres: int, short_pres: int) -> str:
+            if dep_age is None:
+                return f"잔액 {fin_pres:,}원"
+            return f"{dep_age}세 소진 · {short_pres:,}원 부족"
+
+        rebalance_data = {
+            "rule": config.REBALANCE_RULE,
+            "at_retire_weights_pct": reb_retire_weights_pct,
+            "weight_changes": {
+                "items": reb_weight_items,
+                "note": "은퇴 직전 주식 비중을 낮춰서 폭락 때 피해가 줄어요",
+            },
+            "comparison_table": {
+                "rows": [
+                    {
+                        "label": "은퇴 시 자산 합계 (위기 없음)",
+                        "no_rebalance_text": f"{retire_total_present:,}원",
+                        "rebalance_text": f"{reb_retire_present:,}원",
+                        "no_rebalance_val": retire_total_present,
+                        "rebalance_val": reb_retire_present,
+                    },
+                    {
+                        "label": "위기 직후 자산 합계",
+                        "no_rebalance_text": f"{total_after_present:,}원",
+                        "rebalance_text": f"{reb_after_crisis_present:,}원",
+                        "no_rebalance_val": total_after_present,
+                        "rebalance_val": reb_after_crisis_present,
+                    },
+                    {
+                        "label": "위기 손실액",
+                        "no_rebalance_text": f"−{retire_loss_present:,}원" if retire_loss_present > 0 else "0원",
+                        "rebalance_text": f"−{reb_loss_present:,}원" if reb_loss_present > 0 else "0원",
+                        "no_rebalance_val": retire_loss_present,
+                        "rebalance_val": reb_loss_present,
+                    },
+                    {
+                        "label": f"{life_expectancy}세 잔액 또는 부족액 (위기 발생 시)",
+                        "no_rebalance_text": _crisis_outcome_text(
+                            crisis_depletion_age,
+                            crisis_final_entry["balance_present"],
+                            crisis_shortfall_present,
+                        ),
+                        "rebalance_text": _crisis_outcome_text(
+                            reb_crisis_dep,
+                            reb_crisis_final_present,
+                            reb_crisis_shortfall,
+                        ),
+                        "no_rebalance_val": crisis_final_entry["balance_present"] if crisis_depletion_age is None else -crisis_shortfall_present,
+                        "rebalance_val": reb_crisis_final_present if reb_crisis_dep is None else -reb_crisis_shortfall,
+                    },
+                ],
+                "tradeoff_note": (
+                    "위기가 없으면 수익은 조금 줄지만, 위기가 오면 손실이 줄어요"
+                    if reb_retire_present < retire_total_present
+                    else ""
+                ),
+            },
+        }
+
         cautions.append(
             "위기 시나리오에서는 은퇴 직후 주식 잔액에만 2008년 최대 낙폭을 적용하고 예금·채권은 감소 없음으로 처리했습니다."
         )
@@ -521,6 +812,7 @@ def plan_lifecycle(
                 "stock_increased": stock_increased,
                 "stock_increase_note": "주식 비중이 커져서 폭락 때 피해도 커져요" if stock_increased else "",
             },
+            "rebalance": rebalance_data,
             "normal": {
                 "depletion_age": depletion_age,
                 "final_balance_present": final_entry["balance_present"],
@@ -548,29 +840,43 @@ def plan_lifecycle(
             },
         }
 
-    # 노후 자금 방정식 (모두 오늘 가치 기준)
+    # 노후 자금 방정식 4칸 (모두 오늘 가치 기준)
     pension_years = max(0, life_expectancy - config.PENSION_START_AGE)
     pension_total_present = round(float(monthly_pension_present) * 12 * pension_years)
     retire_years = max(0, life_expectancy - retire_age)
     needed_total_present = round(float(target_monthly_living) * 12 * retire_years)
-    combined_total_present = pension_total_present + retire_total_present
-    diff_present = combined_total_present - needed_total_present
-    is_surplus = diff_present >= 0
-    shortfall_present = max(0, -diff_present)
-    surplus_present = max(0, diff_present)
 
-    bar_base = max(needed_total_present, combined_total_present, 1)
+    is_surplus = depletion_age is None
+    surplus_present = final_entry["balance_present"] if is_surplus else 0
+    shortfall_present = 0 if is_surplus else normal_shortfall_present
+    post_retire_gain_present = max(
+        0,
+        (surplus_present if is_surplus else -shortfall_present)
+        + needed_total_present
+        - retire_total_present
+        - pension_total_present,
+    )
+    combined_total_present = pension_total_present + retire_total_present + post_retire_gain_present
+
     if is_surplus:
-        # 여유 시: 파랑+초록 합계 100%로 채우고 여유 금액 배지 표시
         eq_base = max(combined_total_present, 1)
         pension_bar_pct = round((pension_total_present / eq_base) * 100, 1)
-        assets_bar_pct = round(100.0 - pension_bar_pct, 1)
+        assets_bar_pct = round((retire_total_present / eq_base) * 100, 1)
+        post_retire_gain_bar_pct = round(max(0.0, 100.0 - pension_bar_pct - assets_bar_pct), 1)
+        needed_line_pct = round(min(100.0, (needed_total_present / eq_base) * 100), 1)
         shortfall_bar_pct = 0.0
+        surplus_bar_pct = round(max(0.0, 100.0 - needed_line_pct), 1)
     else:
-        # 부족 시: 필요 총액(100%) 대비 파랑(연금) + 초록(자산) + 빨강(부족)
-        pension_bar_pct = round((pension_total_present / bar_base) * 100, 1)
-        assets_bar_pct = round((retire_total_present / bar_base) * 100, 1)
-        shortfall_bar_pct = round(max(0.0, 100.0 - pension_bar_pct - assets_bar_pct), 1)
+        eq_base = max(needed_total_present, 1)
+        pension_bar_pct = round((pension_total_present / eq_base) * 100, 1)
+        assets_bar_pct = round((retire_total_present / eq_base) * 100, 1)
+        post_retire_gain_bar_pct = round((post_retire_gain_present / eq_base) * 100, 1)
+        shortfall_bar_pct = round(
+            max(0.0, 100.0 - pension_bar_pct - assets_bar_pct - post_retire_gain_bar_pct),
+            1,
+        )
+        needed_line_pct = 100.0
+        surplus_bar_pct = 0.0
 
     retirement_equation = {
         "pension_start_age": config.PENSION_START_AGE,
@@ -579,6 +885,7 @@ def plan_lifecycle(
         "retire_years": retire_years,
         "pension_total_present": pension_total_present,
         "assets_total_present": retire_total_present,
+        "post_retire_gain_present": post_retire_gain_present,
         "combined_total_present": combined_total_present,
         "needed_total_present": needed_total_present,
         "is_surplus": is_surplus,
@@ -586,7 +893,10 @@ def plan_lifecycle(
         "surplus_present": surplus_present,
         "pension_bar_pct": pension_bar_pct,
         "assets_bar_pct": assets_bar_pct,
+        "post_retire_gain_bar_pct": post_retire_gain_bar_pct,
         "shortfall_bar_pct": shortfall_bar_pct,
+        "surplus_bar_pct": surplus_bar_pct,
+        "needed_line_pct": needed_line_pct,
     }
 
     result = {
@@ -595,10 +905,12 @@ def plan_lifecycle(
         "life_expectancy": life_expectancy,
         "pension_start_age": config.PENSION_START_AGE,
         "portfolio_return_pct": round(portfolio_annual_return * 100, 2),
+        "post_retire_return_pct": round(post_retire_cagr * 100, 2),
         "weights_pct": initial_weights_pct,
         "at_retire_weights_pct": at_retire_weights_pct,
         "has_temp_returns": asset_returns_data.get("has_temp", False),
         "depletion_age": depletion_age,
+        "shortfall_present": shortfall_present,
         "gap_years": gap_years,
         "gap_period_spending_present": gap_period_spending_present,
         "at_retire_balance_nominal": retire_entry["balance_nominal"],
@@ -624,3 +936,356 @@ def plan_lifecycle(
         required_monthly_saving,
     )
     return result
+
+
+def _linear_glide_weights_for_age(
+    age: int,
+    current_age: int,
+    retire_age: int,
+    user_weights: dict[str, float],
+    target_stock_ratio: float,
+) -> dict[str, float]:
+    """현재 나이에서 은퇴 나이까지 주식 비중을 매년 선형으로 조정한 목표 비중을 반환한다."""
+    start_stock = user_weights.get("stock", 0.0)
+    if retire_age <= current_age or age >= retire_age:
+        target_stock = target_stock_ratio
+    elif age <= current_age:
+        target_stock = start_stock
+    else:
+        progress = (age - current_age) / float(retire_age - current_age)
+        target_stock = start_stock + (target_stock_ratio - start_stock) * progress
+
+    target_stock = max(0.0, min(1.0, target_stock))
+    rem = max(0.0, 1.0 - target_stock)
+    dep_w = user_weights.get("deposit", 0.0)
+    bond_w = user_weights.get("bond", 0.0)
+    dep_bond_sum = dep_w + bond_w
+    if dep_bond_sum > 0:
+        target_dep = rem * (dep_w / dep_bond_sum)
+        target_bond = rem * (bond_w / dep_bond_sum)
+    else:
+        target_dep = rem * 0.5
+        target_bond = rem * 0.5
+    return {"deposit": target_dep, "bond": target_bond, "stock": target_stock}
+
+
+def _simulate_glide_trajectory(
+    current_age: int,
+    retire_age: int,
+    life_expectancy: int,
+    current_assets: float,
+    monthly_saving: float,
+    norm_weights: dict[str, float],
+    asset_cagrs: dict[str, float],
+    target_monthly_living: float,
+    monthly_pension_present: float,
+    inflation_rate: float,
+    glide: str = "none",
+    target_stock_at_retire: float | None = None,
+    stock_crisis_mdd_rate: float = 0.0,
+    crisis_age: int | None = None,
+    post_retire_cagr: float | None = None,
+) -> dict:
+    """glide('none' | '100_minus_age' | 'target_at_retire') 및 crisis_age를 지원하는 챗봇 시뮬레이션."""
+    asset_keys = list(norm_weights.keys())
+    monthly_returns = {k: (1.0 + asset_cagrs[k]) ** (1.0 / 12.0) - 1.0 for k in asset_keys}
+    post_retire_monthly_return = (
+        (1.0 + post_retire_cagr) ** (1.0 / 12.0) - 1.0
+        if post_retire_cagr is not None
+        else None
+    )
+    total_years = max(0, life_expectancy - current_age)
+    retire_month = max(1, (retire_age - current_age) * 12 + 1)
+    shock_age = retire_age if crisis_age is None else crisis_age
+    shock_month = max(1, (shock_age - current_age) * 12 + 1)
+    target_stock_ratio = (
+        max(0.0, min(1.0, float(target_stock_at_retire) / 100.0))
+        if target_stock_at_retire is not None
+        else norm_weights.get("stock", 0.0)
+    )
+
+    def _weights_for_age(age_y: int) -> dict[str, float]:
+        if glide == "100_minus_age":
+            return _rebalance_weights_for_age(age_y, norm_weights)
+        if glide == "target_at_retire":
+            return _linear_glide_weights_for_age(age_y, current_age, retire_age, norm_weights, target_stock_ratio)
+        return norm_weights
+
+    init_w = _weights_for_age(current_age)
+    balances_nominal = {k: float(current_assets) * init_w[k] for k in asset_keys}
+    total_nominal = sum(balances_nominal.values())
+    depletion_age = None
+    depleted = False
+    shortfall_present_acc = 0.0
+    retire_total_present = round(total_nominal)
+    retire_balances_present = {k: round(balances_nominal[k]) for k in asset_keys}
+    crisis_loss_present = 0
+
+    def _p_val(nom: float, inf_f: float) -> int:
+        return round(nom / inf_f) if inf_f > 0 else round(nom)
+
+    year_weights = init_w
+    for m in range(1, total_years * 12 + 1):
+        age_float = current_age + (m - 1) / 12.0
+        age_int = int(age_float)
+        inflation_factor = (1.0 + inflation_rate) ** (m / 12.0)
+        prev_inf_factor = (1.0 + inflation_rate) ** ((m - 1) / 12.0)
+
+        if not depleted:
+            if glide in ("100_minus_age", "target_at_retire") and m % 12 == 1:
+                year_weights = _weights_for_age(age_int)
+                tot_b = sum(balances_nominal.values())
+                for k in asset_keys:
+                    balances_nominal[k] = tot_b * year_weights[k]
+
+            if m == retire_month:
+                tot_ret_nom = sum(balances_nominal.values())
+                retire_total_present = max(0, _p_val(tot_ret_nom, prev_inf_factor))
+                retire_balances_present = {
+                    k: max(0, _p_val(balances_nominal[k], prev_inf_factor))
+                    for k in asset_keys
+                }
+
+            if stock_crisis_mdd_rate < 0 and m == shock_month:
+                stock_before_p = max(0, _p_val(balances_nominal.get("stock", 0.0), prev_inf_factor))
+                crisis_loss_present = round(stock_before_p * abs(stock_crisis_mdd_rate))
+                if "stock" in balances_nominal:
+                    balances_nominal["stock"] *= max(0.0, 1.0 + stock_crisis_mdd_rate)
+
+            if age_int < retire_age or post_retire_monthly_return is None:
+                for k in asset_keys:
+                    balances_nominal[k] *= 1.0 + monthly_returns[k]
+            else:
+                for k in asset_keys:
+                    balances_nominal[k] *= 1.0 + post_retire_monthly_return
+
+            if age_int < retire_age:
+                saving_now = monthly_saving * inflation_factor
+                add_w = year_weights if glide in ("100_minus_age", "target_at_retire") else norm_weights
+                for k in asset_keys:
+                    balances_nominal[k] += saving_now * add_w[k]
+            else:
+                pension_now = (
+                    monthly_pension_present * inflation_factor
+                    if age_int >= config.PENSION_START_AGE
+                    else 0.0
+                )
+                living_now = target_monthly_living * inflation_factor
+                net_withdrawal = max(0.0, living_now - pension_now)
+                total_before = sum(balances_nominal.values())
+                if net_withdrawal > 0:
+                    if total_before <= 0:
+                        shortfall_present_acc += net_withdrawal / inflation_factor
+                    elif net_withdrawal >= total_before:
+                        shortfall_present_acc += (net_withdrawal - total_before) / inflation_factor
+                        for k in asset_keys:
+                            balances_nominal[k] = 0.0
+                    else:
+                        for k in asset_keys:
+                            share = balances_nominal[k] / total_before
+                            balances_nominal[k] = max(0.0, balances_nominal[k] - net_withdrawal * share)
+
+            total_nominal = sum(balances_nominal.values())
+            if age_int >= retire_age and total_nominal <= 0:
+                total_nominal = 0.0
+                depleted = True
+                if depletion_age is None:
+                    depletion_age = int(current_age + m / 12.0)
+        elif age_int >= retire_age:
+            pension_pres = monthly_pension_present if age_int >= config.PENSION_START_AGE else 0.0
+            shortfall_present_acc += max(0.0, target_monthly_living - pension_pres)
+
+    final_inf = (1.0 + inflation_rate) ** total_years
+    final_balance_present = max(0, _p_val(total_nominal, final_inf))
+
+    at_retire_weights_pct = {}
+    if retire_total_present > 0:
+        acc_w = 0.0
+        for idx, k in enumerate(asset_keys):
+            if idx < len(asset_keys) - 1:
+                w = round((retire_balances_present[k] / retire_total_present) * 100.0, 1)
+                at_retire_weights_pct[k] = w
+                acc_w += w
+            else:
+                at_retire_weights_pct[k] = round(max(0.0, 100.0 - acc_w), 1)
+    else:
+        rw = _weights_for_age(retire_age)
+        at_retire_weights_pct = {k: round(rw[k] * 100.0, 1) for k in asset_keys}
+
+    return {
+        "at_retire_balance_present": retire_total_present,
+        "at_retire_weights_pct": at_retire_weights_pct,
+        "depletion_age": depletion_age,
+        "final_balance_present": final_balance_present,
+        "shortfall_present": round(shortfall_present_acc),
+        "crisis_loss_present": crisis_loss_present,
+    }
+
+
+def run_chat_scenario(
+    current_age: int,
+    retire_age: int,
+    current_assets: float,
+    monthly_saving: float,
+    weights: dict[str, float],
+    target_monthly_living: float,
+    monthly_pension_present: float,
+    inflation_rate: float = config.DEFAULT_INFLATION_RATE,
+    glide: str = "none",
+    target_stock_at_retire: float | None = None,
+    crisis: bool = True,
+    crisis_age: int | None = None,
+    data_dir: str = "data",
+) -> dict:
+    """챗봇 run_scenario 도구용 통합 시뮬레이션 결과를 반환한다."""
+    life_expectancy = config.DEFAULT_LIFE_EXPECTANCY
+    asset_returns_data = returns_calc.get_asset_returns(data_dir=data_dir)
+    asset_cagrs = {k: asset_returns_data["assets"][k]["cagr"] for k in ("deposit", "bond", "stock")}
+    post_retire_cagr = asset_cagrs[config.POST_RETIRE_RETURN]
+
+    total_w = sum(float(weights.get(k, 0.0)) for k in ("deposit", "bond", "stock"))
+    if total_w <= 0:
+        norm_weights = {"deposit": 0.4, "bond": 0.2, "stock": 0.4}
+    else:
+        norm_weights = {k: float(weights.get(k, 0.0)) / total_w for k in ("deposit", "bond", "stock")}
+
+    effective_crisis_age = retire_age if crisis_age is None else crisis_age
+
+    # 기본값('none' + 은퇴 직후 위기)은 기존 plan_lifecycle 결과를 그대로 활용
+    if glide == "none" and (not crisis or effective_crisis_age == retire_age):
+        base = plan_lifecycle(
+            current_age=current_age,
+            retire_age=retire_age,
+            life_expectancy=life_expectancy,
+            current_assets=current_assets,
+            monthly_saving=monthly_saving,
+            weights=weights,
+            target_monthly_living=target_monthly_living,
+            monthly_pension_present=monthly_pension_present,
+            inflation_rate=inflation_rate,
+            crisis=crisis,
+        )
+        cc = base.get("crisis_comparison") or {}
+        crisis_info = cc.get("crisis") or {}
+        return {
+            "at_retire_balance_present": base["at_retire_balance_present"],
+            "retirement_equation": base["retirement_equation"],
+            "depletion_age": base["depletion_age"],
+            "final_balance_present": base["final_balance_present"],
+            "shortfall_present": base["shortfall_present"],
+            "required_monthly_saving": base["required_monthly_saving"],
+            "at_retire_weights_pct": base["at_retire_weights_pct"],
+            "crisis_enabled": bool(crisis),
+            "crisis_age": effective_crisis_age if crisis else None,
+            "crisis_loss_present": cc.get("retire_loss_present", 0) if crisis else 0,
+            "crisis_depletion_age": crisis_info.get("depletion_age") if crisis else None,
+            "crisis_final_balance_present": crisis_info.get("final_balance_present", 0) if crisis else None,
+            "crisis_shortfall_present": crisis_info.get("shortfall_present", 0) if crisis else 0,
+        }
+
+    # 글라이드 패스 또는 특정 위기 나이 시뮬레이션
+    normal = _simulate_glide_trajectory(
+        current_age=current_age,
+        retire_age=retire_age,
+        life_expectancy=life_expectancy,
+        current_assets=current_assets,
+        monthly_saving=monthly_saving,
+        norm_weights=norm_weights,
+        asset_cagrs=asset_cagrs,
+        target_monthly_living=target_monthly_living,
+        monthly_pension_present=monthly_pension_present,
+        inflation_rate=inflation_rate,
+        glide=glide,
+        target_stock_at_retire=target_stock_at_retire,
+        stock_crisis_mdd_rate=0.0,
+        crisis_age=None,
+        post_retire_cagr=post_retire_cagr,
+    )
+
+    # 필요 월 저축 이분 탐색
+    if current_age >= retire_age:
+        req_saving = 0
+    else:
+        zero_res = _simulate_glide_trajectory(
+            current_age, retire_age, life_expectancy, current_assets, 0.0,
+            norm_weights, asset_cagrs, target_monthly_living, monthly_pension_present, inflation_rate,
+            glide=glide, target_stock_at_retire=target_stock_at_retire, post_retire_cagr=post_retire_cagr,
+        )
+        if zero_res["depletion_age"] is None:
+            req_saving = 0
+        else:
+            low, high = 0.0, 20_000_000.0
+            for _ in range(40):
+                mid = (low + high) / 2.0
+                mid_res = _simulate_glide_trajectory(
+                    current_age, retire_age, life_expectancy, current_assets, mid,
+                    norm_weights, asset_cagrs, target_monthly_living, monthly_pension_present, inflation_rate,
+                    glide=glide, target_stock_at_retire=target_stock_at_retire, post_retire_cagr=post_retire_cagr,
+                )
+                if mid_res["depletion_age"] is None:
+                    high = mid
+                else:
+                    low = mid
+            req_saving = round(high / 1000.0) * 1000
+
+    pension_years = max(0, life_expectancy - config.PENSION_START_AGE)
+    pension_total_present = round(float(monthly_pension_present) * 12 * pension_years)
+    retire_years = max(0, life_expectancy - retire_age)
+    needed_total_present = round(float(target_monthly_living) * 12 * retire_years)
+    is_surplus = normal["depletion_age"] is None
+    surplus_present = normal["final_balance_present"] if is_surplus else 0
+    shortfall_present = 0 if is_surplus else normal["shortfall_present"]
+    post_retire_gain_present = max(
+        0,
+        (surplus_present if is_surplus else -shortfall_present)
+        + needed_total_present
+        - normal["at_retire_balance_present"]
+        - pension_total_present,
+    )
+
+    crisis_res = None
+    if crisis:
+        mdd_info = asset_returns_data.get("mdd") or returns_calc.get_asset_mdd(data_dir=data_dir)
+        stock_mdd_pct = mdd_info.get("stock", {}).get("mdd_pct") or 0.0
+        stock_mdd_rate = stock_mdd_pct / 100.0
+        crisis_res = _simulate_glide_trajectory(
+            current_age=current_age,
+            retire_age=retire_age,
+            life_expectancy=life_expectancy,
+            current_assets=current_assets,
+            monthly_saving=monthly_saving,
+            norm_weights=norm_weights,
+            asset_cagrs=asset_cagrs,
+            target_monthly_living=target_monthly_living,
+            monthly_pension_present=monthly_pension_present,
+            inflation_rate=inflation_rate,
+            glide=glide,
+            target_stock_at_retire=target_stock_at_retire,
+            stock_crisis_mdd_rate=stock_mdd_rate,
+            crisis_age=effective_crisis_age,
+            post_retire_cagr=post_retire_cagr,
+        )
+
+    return {
+        "at_retire_balance_present": normal["at_retire_balance_present"],
+        "retirement_equation": {
+            "pension_total_present": pension_total_present,
+            "assets_total_present": normal["at_retire_balance_present"],
+            "post_retire_gain_present": post_retire_gain_present,
+            "needed_total_present": needed_total_present,
+            "is_surplus": is_surplus,
+            "surplus_present": surplus_present,
+            "shortfall_present": shortfall_present,
+        },
+        "depletion_age": normal["depletion_age"],
+        "final_balance_present": normal["final_balance_present"],
+        "shortfall_present": shortfall_present,
+        "required_monthly_saving": req_saving,
+        "at_retire_weights_pct": normal["at_retire_weights_pct"],
+        "crisis_enabled": bool(crisis),
+        "crisis_age": effective_crisis_age if crisis else None,
+        "crisis_loss_present": crisis_res["crisis_loss_present"] if crisis_res else 0,
+        "crisis_depletion_age": crisis_res["depletion_age"] if crisis_res else None,
+        "crisis_final_balance_present": crisis_res["final_balance_present"] if crisis_res else None,
+        "crisis_shortfall_present": crisis_res["shortfall_present"] if crisis_res else 0,
+    }

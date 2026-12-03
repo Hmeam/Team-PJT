@@ -7,7 +7,7 @@ if (typeof Chart !== "undefined" && Chart.defaults) {
   Chart.defaults.font.family = '"Pretendard", -apple-system, "Malgun Gothic", sans-serif';
   Chart.defaults.font.size = 12;
   Chart.defaults.font.weight = "500";
-  Chart.defaults.color = "#4E5968";
+  Chart.defaults.color = "#6B7684";
 }
 
 const state = {
@@ -28,6 +28,7 @@ const state = {
   activeInfoBtn: null,
   popChart: null,
   planChart: null,
+  chatHistory: { population: [], plan: [] },
 };
 
 const ASSET_KEYS = ["deposit", "bond", "stock"];
@@ -484,8 +485,8 @@ function renderPopulationChart(popData, animatePaygo = false) {
 
   const labels = series.map((r) => String(r.year));
   const values = series.map((r) => r.employee_monthly_man_won);
-  const bgColors = series.map((r) => (r.phase === "소진 전" ? "#3182F6" : "#F04452"));
-  const borderColors = series.map((r) => (r.year === highlightBarYear ? "#1B64DA" : "transparent"));
+  const bgColors = series.map((r) => (r.phase === "소진 전" ? "#00C471" : "#F25C54"));
+  const borderColors = series.map((r) => (r.year === highlightBarYear ? "#00A862" : "transparent"));
   const borderWidths = series.map((r) => (r.year === highlightBarYear ? 3.5 : 0));
 
   const firstPostIdx = series.findIndex((r) => r.phase === "소진 후");
@@ -551,15 +552,15 @@ function renderPopulationChart(popData, animatePaygo = false) {
       },
       scales: {
         x: {
-          grid: { color: "#E5E8EB" },
-          ticks: { font: { size: 12, weight: "500" }, color: "#4E5968", maxRotation: 0, minRotation: 0 },
+          grid: { color: "#EEF0F3" },
+          ticks: { font: { size: 12, weight: "500" }, color: "#6B7684", maxRotation: 0, minRotation: 0 },
         },
         y: {
           beginAtZero: true,
           suggestedMax,
-          grid: { color: "#E5E8EB" },
-          ticks: { font: { size: 12, weight: "500" }, color: "#4E5968" },
-          title: { display: true, text: "직장인 본인 월 부담액 (만 원)", font: { size: 12, weight: "500" }, color: "#4E5968" },
+          grid: { color: "#EEF0F3" },
+          ticks: { font: { size: 12, weight: "500" }, color: "#6B7684" },
+          title: { display: true, text: "직장인 본인 월 부담액 (만 원)", font: { size: 12, weight: "500" }, color: "#6B7684" },
         },
       },
     },
@@ -750,15 +751,20 @@ async function fetchLifeSimulation(monthlyPresent, monthlyNominal) {
     const barsEl = document.getElementById("expense-bars");
     barsEl.innerHTML = "";
     data.items.forEach((it) => {
+      const icon = EXPENSE_ICONS[it.key] || "📌";
       const partialCls = it.fulfillment_pct < 100 ? " is-partial" : "";
       const row = document.createElement("div");
+      row.className = "list-row";
       row.innerHTML = `
-        <div class="expense-item-head">
-          <span>${it.label} (비중 ${it.ratio_pct}%)</span>
-          <span>${fmtWon(it.covered_amount)} / ${fmtWon(it.target_amount)} (${it.fulfillment_pct}%)</span>
-        </div>
-        <div class="expense-track">
-          <div class="expense-fill${partialCls}" style="width: 0%"></div>
+        <div class="list-row-main">
+          <span class="list-row-icon" aria-hidden="true">${icon}</span>
+          <div class="list-row-body">
+            <div class="list-row-title">${it.label} (${it.ratio_pct}%)</div>
+            <div class="list-row-amount">${fmtWon(it.covered_amount)} / ${fmtWon(it.target_amount)} (${it.fulfillment_pct}%)</div>
+            <div class="expense-track">
+              <div class="expense-fill${partialCls}" style="width: 0%"></div>
+            </div>
+          </div>
         </div>
       `;
       barsEl.appendChild(row);
@@ -818,8 +824,11 @@ function renderAssetCards(returnsData, planData, prevPlanData = null, animateCha
   const principals = planData ? planData.asset_principals_present || {} : {};
   const prevBalances = prevPlanData ? prevPlanData.at_retire_asset_balances_present || {} : {};
 
+  const ASSET_ICONS = { deposit: "🏦", bond: "📜", stock: "📈" };
+
   ASSET_KEYS.forEach((key) => {
     const a = returnsData.assets[key];
+    const icon = ASSET_ICONS[key] || "💼";
     const tempBadge = a.is_temp ? `<span class="badge-temp">임시값</span>` : "";
     const curAmt = retireBalances[key];
     const principalAmt = principals[key];
@@ -834,23 +843,24 @@ function renderAssetCards(returnsData, planData, prevPlanData = null, animateCha
       const sign = isGain ? "+" : "-";
       const badgeCls = isGain ? "delta-up" : "delta-down";
       profitHtml = `
-        <div class="asset-card-mdd">원금 ${fmtEokMan(principalAmt)} → ${fmtEokMan(curAmt)}</div>
+        <div class="list-row-sub">원금 ${fmtEokMan(principalAmt)} → ${fmtEokMan(curAmt)}</div>
         <span class="delta-badge ${badgeCls}">${sign}${fmtEokMan(gain)} (${sign}${Math.abs(Number(gainPct)).toFixed(1)}%)</span>
       `;
     } else if (curAmt !== undefined && principalAmt === 0) {
-      profitHtml = `<div class="asset-card-mdd">투입 원금 0원</div>`;
+      profitHtml = `<div class="list-row-sub">투입 원금 0원</div>`;
     }
 
     const card = document.createElement("div");
-    card.className = "asset-card";
+    card.className = "asset-card list-row";
     card.innerHTML = `
-      <div class="asset-card-top">
-        <span>${a.label} ${tempBadge}</span>
-        <span>연평균 ${a.cagr_pct}%</span>
+      <div class="list-row-main">
+        <span class="list-row-icon" aria-hidden="true">${icon}</span>
+        <div class="list-row-body">
+          <div class="list-row-title">${a.label} ${tempBadge} <span class="asset-cagr-tag">연평균 ${a.cagr_pct}%</span></div>
+          <div class="asset-card-amount list-row-amount">${curAmt !== undefined ? fmtWon(curAmt) : "-"}</div>
+          ${profitHtml}
+        </div>
       </div>
-      <div class="asset-card-mdd">내 은퇴 시 이 자산 금액 (오늘 가치)</div>
-      <div class="asset-card-amount">${curAmt !== undefined ? fmtWon(curAmt) : "-"}</div>
-      ${profitHtml}
     `;
     grid.appendChild(card);
 
@@ -987,7 +997,7 @@ const pensionStartLinePlugin = {
     ctx.save();
     ctx.beginPath();
     ctx.setLineDash([6, 4]);
-    ctx.strokeStyle = "#2563eb";
+    ctx.strokeStyle = "#00C471";
     ctx.lineWidth = 2;
     ctx.moveTo(x, chartArea.top);
     ctx.lineTo(x, chartArea.bottom);
@@ -995,8 +1005,8 @@ const pensionStartLinePlugin = {
 
     const man = Math.round((opts.pensionPresent || 0) / 10000).toLocaleString("ko-KR");
     const labelText = `연금 시작 · 월 ${man}만 원(오늘 가치)`;
-    ctx.fillStyle = "#1d4ed8";
-    ctx.font = "bold 11px sans-serif";
+    ctx.fillStyle = "#00A862";
+    ctx.font = 'bold 11px "Pretendard", sans-serif';
     ctx.textAlign = x > chartArea.right - 140 ? "right" : "center";
     ctx.fillText(labelText, x, chartArea.top + 14);
     ctx.restore();
@@ -1019,13 +1029,13 @@ function renderPlanChart(planData) {
     {
       label: "평상시 자산 (오늘 가치)",
       data: normalSeries,
-      borderColor: "#3182F6",
-      backgroundColor: "rgba(49, 130, 246, 0.10)",
+      borderColor: "#00C471",
+      backgroundColor: "rgba(0, 196, 113, 0.10)",
       borderWidth: 3,
       fill: true,
       tension: 0.2,
       pointRadius: planData.timeline.map((t) => (t.age === depAge ? 7 : 2)),
-      pointBackgroundColor: planData.timeline.map((t) => (t.age === depAge ? "#F04452" : "#3182F6")),
+      pointBackgroundColor: planData.timeline.map((t) => (t.age === depAge ? "#F25C54" : "#00C471")),
     },
   ];
 
@@ -1035,13 +1045,13 @@ function renderPlanChart(planData) {
     datasets.push({
       label: "위기 시 자산 (은퇴 직후 폭락 가정)",
       data: crisisTimeline.map((t) => t.balance_present),
-      borderColor: "#F04452",
+      borderColor: "#F25C54",
       borderWidth: 3,
       borderDash: [5, 4],
       fill: false,
       tension: 0.2,
       pointRadius: crisisTimeline.map((t) => (t.age === crisisDep ? 7 : 2)),
-      pointBackgroundColor: "#F04452",
+      pointBackgroundColor: "#F25C54",
     });
   }
 
@@ -1076,17 +1086,17 @@ function renderPlanChart(planData) {
       },
       scales: {
         x: {
-          grid: { color: "#E5E8EB" },
-          ticks: { font: { size: 12, weight: "500" }, color: "#4E5968" },
-          title: { display: true, text: "나이 (세)", font: { size: 12, weight: "500" }, color: "#4E5968" },
+          grid: { color: "#EEF0F3" },
+          ticks: { font: { size: 12, weight: "500" }, color: "#6B7684" },
+          title: { display: true, text: "나이 (세)", font: { size: 12, weight: "500" }, color: "#6B7684" },
         },
         y: {
           beginAtZero: true,
-          grid: { color: "#E5E8EB" },
-          title: { display: true, text: "자산 잔액 (오늘 가치, 원)", font: { size: 12, weight: "500" }, color: "#4E5968" },
+          grid: { color: "#EEF0F3" },
+          title: { display: true, text: "자산 잔액 (오늘 가치, 원)", font: { size: 12, weight: "500" }, color: "#6B7684" },
           ticks: {
             font: { size: 12, weight: "500" },
-            color: "#4E5968",
+            color: "#6B7684",
             callback: (val) => `${Math.round(Number(val) / 10000).toLocaleString("ko-KR")}만`,
           },
         },
@@ -1106,25 +1116,47 @@ function renderRetirementEquation(eq) {
 
   const badge = document.getElementById("eq-status-badge");
   const legShort = document.getElementById("eq-legend-shortfall");
-  if (eq.is_surplus) {
-    badge.className = "eq-status-badge surplus";
-    badge.textContent = `여유 ${fmtEokMan(eq.surplus_present)}`;
-    legShort.hidden = true;
-  } else {
-    badge.className = "eq-status-badge shortfall";
-    badge.textContent = `부족 ${fmtEokMan(eq.shortfall_present)}`;
-    legShort.hidden = false;
-  }
-
+  const needLine = document.getElementById("eq-need-line");
   const barPen = document.getElementById("eq-bar-pension");
   const barAst = document.getElementById("eq-bar-assets");
+  const barGain = document.getElementById("eq-bar-post-gain");
   const barShort = document.getElementById("eq-bar-shortfall");
+  const barSurplus = document.getElementById("eq-bar-surplus");
+
   barPen.style.width = `${eq.pension_bar_pct}%`;
-  barPen.textContent = eq.pension_bar_pct >= 12 ? `연금 ${eq.pension_bar_pct}%` : "";
+  barPen.textContent = eq.pension_bar_pct >= 11 ? `연금 ${eq.pension_bar_pct}%` : "";
   barAst.style.width = `${eq.assets_bar_pct}%`;
-  barAst.textContent = eq.assets_bar_pct >= 12 ? `자산 ${eq.assets_bar_pct}%` : "";
-  barShort.style.width = `${eq.shortfall_bar_pct}%`;
-  barShort.textContent = eq.shortfall_bar_pct >= 10 ? `부족 ${fmtEokMan(eq.shortfall_present)}` : "";
+  barAst.textContent = eq.assets_bar_pct >= 11 ? `자산 ${eq.assets_bar_pct}%` : "";
+  if (barGain) {
+    barGain.style.width = `${eq.post_retire_gain_bar_pct || 0}%`;
+    barGain.textContent = (eq.post_retire_gain_bar_pct || 0) >= 11 ? `수익 ${eq.post_retire_gain_bar_pct}%` : "";
+  }
+
+  if (eq.is_surplus) {
+    badge.className = "eq-status-badge surplus";
+    badge.textContent = `여유 ${fmtWon(eq.surplus_present)}`;
+    legShort.hidden = true;
+    barShort.style.width = "0%";
+    barShort.textContent = "";
+    if (needLine) {
+      needLine.hidden = false;
+      needLine.style.left = `${eq.needed_line_pct}%`;
+    }
+    if (barSurplus) {
+      barSurplus.hidden = (eq.surplus_bar_pct || 0) <= 0;
+      barSurplus.style.left = `${eq.needed_line_pct}%`;
+      barSurplus.style.width = `${eq.surplus_bar_pct || 0}%`;
+      barSurplus.textContent = (eq.surplus_bar_pct || 0) >= 10 ? `여유 ${fmtEokMan(eq.surplus_present)}` : "";
+    }
+  } else {
+    badge.className = "eq-status-badge shortfall";
+    badge.textContent = `부족 ${fmtWon(eq.shortfall_present)}`;
+    legShort.hidden = false;
+    if (needLine) needLine.hidden = true;
+    if (barSurplus) barSurplus.hidden = true;
+    barShort.style.width = `${eq.shortfall_bar_pct}%`;
+    barShort.textContent = eq.shortfall_bar_pct >= 10 ? `부족 ${fmtEokMan(eq.shortfall_present)}` : "";
+  }
 }
 
 async function fetchPlan(options = {}) {
@@ -1174,14 +1206,14 @@ async function fetchPlan(options = {}) {
     renderRetirementEquation(data.retirement_equation);
     document.getElementById("plan-depletion-age").textContent =
       data.depletion_age
-        ? `${data.depletion_age}세 소진`
+        ? `${data.depletion_age}세 소진 (부족 ${fmtWon(data.shortfall_present)})`
         : `${data.life_expectancy}세까지 유지 (잔액 ${fmtWon(data.final_balance_present)})`;
 
     const depNoteEl = document.getElementById("plan-depletion-note");
     if (depNoteEl) {
       depNoteEl.hidden = false;
       depNoteEl.textContent =
-        `은퇴 후 남은 자산에도 매년 연평균 ${Number(data.portfolio_return_pct).toFixed(2)}% 수익률이 계속 적용된다고 가정했어요`;
+        `은퇴 후 남은 자산은 채권 연평균 ${Number(data.post_retire_return_pct ?? data.portfolio_return_pct).toFixed(2)}% 수익률로 보수적으로 계산했어요`;
     }
 
     const savingCompareEl = document.getElementById("plan-saving-compare");
@@ -1255,11 +1287,9 @@ async function fetchPlan(options = {}) {
         crisisSuffEl.textContent = cc.crisis.sufficiency.label;
       }
 
-      // [3] 자산 비중 변화 표시
-      const weightsListEl = document.getElementById("crisis-weights-list");
-      const stockWarnEl = document.getElementById("crisis-stock-warn");
-      if (weightsListEl && cc.weight_changes && Array.isArray(cc.weight_changes.items)) {
-        weightsListEl.innerHTML = cc.weight_changes.items
+      const renderWeightRows = (listEl, items) => {
+        if (!listEl || !Array.isArray(items)) return;
+        listEl.innerHTML = items
           .map((item) => {
             const initStr = `${Number(item.initial_pct).toFixed(0)}%`;
             const retStr = `${Number(item.retire_pct).toFixed(1)}%`;
@@ -1283,6 +1313,13 @@ async function fetchPlan(options = {}) {
             `;
           })
           .join("");
+      };
+
+      // [3] 자산 비중 변화 표시 (리밸런싱 없음 vs 매년 리밸런싱)
+      const weightsListEl = document.getElementById("crisis-weights-list");
+      const stockWarnEl = document.getElementById("crisis-stock-warn");
+      if (cc.weight_changes) {
+        renderWeightRows(weightsListEl, cc.weight_changes.items);
       }
       if (stockWarnEl && cc.weight_changes) {
         if (cc.weight_changes.stock_increased && cc.weight_changes.stock_increase_note) {
@@ -1292,6 +1329,43 @@ async function fetchPlan(options = {}) {
           stockWarnEl.textContent = "";
           stockWarnEl.hidden = true;
         }
+      }
+
+      const rebBoxEl = document.getElementById("crisis-rebalance-box");
+      const rebListEl = document.getElementById("crisis-rebalance-list");
+      const rebNoteEl = document.getElementById("crisis-rebalance-note");
+      const rebCompWrap = document.getElementById("crisis-rebalance-compare-wrap");
+      const rebTbody = document.getElementById("crisis-rebalance-tbody");
+      const rebTradeoff = document.getElementById("crisis-rebalance-tradeoff");
+
+      if (cc.rebalance) {
+        if (rebBoxEl) rebBoxEl.hidden = false;
+        renderWeightRows(rebListEl, cc.rebalance.weight_changes?.items);
+        if (rebNoteEl) {
+          rebNoteEl.textContent = cc.rebalance.weight_changes?.note || "";
+        }
+        if (rebCompWrap) rebCompWrap.hidden = false;
+        if (rebTbody && cc.rebalance.comparison_table?.rows) {
+          rebTbody.innerHTML = cc.rebalance.comparison_table.rows
+            .map(
+              (r) => `
+                <tr>
+                  <td>${r.label}</td>
+                  <td>${r.no_rebalance_text}</td>
+                  <td>${r.rebalance_text}</td>
+                </tr>
+              `
+            )
+            .join("");
+        }
+        if (rebTradeoff) {
+          const note = cc.rebalance.comparison_table?.tradeoff_note || "";
+          rebTradeoff.textContent = note;
+          rebTradeoff.hidden = !note;
+        }
+      } else {
+        if (rebBoxEl) rebBoxEl.hidden = true;
+        if (rebCompWrap) rebCompWrap.hidden = true;
       }
 
       crisisSummary.hidden = false;
@@ -1334,17 +1408,47 @@ async function handleChatSubmit(e) {
     console.log(`[CHAT] 질문(${tab}): ${question}`);
     const context =
       tab === "population"
-        ? { population: state.populationData }
-        : { pension: state.pensionData, life: state.lifeData, plan: state.planData, returns: state.returnsData };
+        ? {
+            population: state.populationData,
+            inputs: {
+              birth_year: state.birthYear,
+              salary: parseMoney(document.getElementById("paygo-salary-input")?.value) || state.paygoSalary,
+            },
+          }
+        : {
+            pension: state.pensionData,
+            life: state.lifeData,
+            plan: state.planData,
+            returns: state.returnsData,
+            inputs: {
+              birth_year: Number(document.getElementById("pension-birth-year").value),
+              current_age: Math.max(18, 2026 - Number(document.getElementById("pension-birth-year").value)),
+              start_age: Number(document.getElementById("start-age-input").value),
+              retire_age: Number(document.getElementById("retire-age-input").value),
+              monthly_salary: parseMoney(document.getElementById("salary-input").value),
+              wage_growth_pct: Number(document.getElementById("wage-growth-input").value),
+              inflation_rate_pct: Number(document.getElementById("inflation-input").value),
+              current_assets: parseMoney(document.getElementById("plan-current-assets").value),
+              monthly_saving: Number(document.getElementById("plan-saving-slider").value),
+              target_monthly_living: parseMoney(document.getElementById("plan-target-living").value),
+              weights: getWeightsFromUi(),
+              monthly_pension_present: state.pensionData ? state.pensionData.monthly_pension_present : 0,
+              crisis: state.crisisEnabled,
+            },
+          };
 
+    const history = (state.chatHistory[tab] || []).slice(-6);
     const res = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, tab, context }),
+      body: JSON.stringify({ question, tab, context, history }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "챗봇 응답 오류");
     botBubble.textContent = data.answer;
+    if (!state.chatHistory[tab]) state.chatHistory[tab] = [];
+    state.chatHistory[tab].push({ role: "user", text: question });
+    state.chatHistory[tab].push({ role: "model", text: data.answer });
   } catch (err) {
     console.error("[ERROR] 챗봇 오류:", err);
     botBubble.textContent = `안내: ${err.message}`;

@@ -187,3 +187,31 @@ def calculate_paygo(
         "my_65": my_65,
         "chart_series": chart_series,
     }
+
+
+def get_reform_projection(scenario: str = "13_43", data_dir: str = "data") -> dict:
+    """data/pension_reform_projection.csv에서 '13_43' 또는 '9_40' 대안 행을 그대로 반환한다."""
+    key = "13·43(개혁후)" if str(scenario).strip() != "9_40" else "9·40(개혁전)"
+    path = os.path.join(data_dir, "pension_reform_projection.csv")
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"{path} 파일이 존재하지 않습니다.")
+
+    df = pd.read_csv(path, encoding="utf-8-sig")
+    target = df[df["구분"].astype(str).str.strip() == key]
+    if target.empty:
+        raise ValueError(f"'{key}' 행을 찾을 수 없습니다.")
+
+    row = target.iloc[0]
+    return {
+        "scenario": "9_40" if key == "9·40(개혁전)" else "13_43",
+        "label": str(row["구분"]).strip(),
+        "statutory_rate_pct": float(row["보험료율(%)"]),
+        "replacement_rate_pct": float(row["소득대체율(%)"]),
+        "depletion_year": int(row["기금소진연도"]),
+        "peak_year": int(row["최고연도"]),
+        "peak_rate_pct": float(row["필요보험료율_최고(%)"]),
+        "rate_2093_pct": float(row["필요보험료율_2093(%)"]),
+        "balanced_rate_pct": float(row["수지균형보험료율(%)"]),
+        "fund_return_assumption_pct": float(row["기금투자수익률가정(%)"]),
+        "source": str(row["출처"]).strip(),
+    }

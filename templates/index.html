@@ -62,7 +62,7 @@
       </section>
 
       <!-- 2. 청년의 어깨 무게 카드 -->
-      <section class="card shoulder-card">
+      <section class="card shoulder-card is-white-card">
         <span class="step-pill">STEP 2</span>
         <div class="section-head">
           <h2>🏋️ 2. 청년의 어깨 무게 <span class="year-badge" id="shoulder-year-badge">2026년 (추계)</span></h2>
@@ -126,7 +126,7 @@
       </section>
 
       <!-- 3. 기금 소진 전후 직장인 월 연금 보험료 막대 그래프 -->
-      <section class="card">
+      <section class="card is-white-card">
         <span class="step-pill">STEP 3</span>
         <div class="section-head">
           <h2>💸 3. 기금 소진 전후, 직장인이 내야 할 월 국민연금 보험료</h2>
@@ -322,7 +322,7 @@
       </section>
 
       <!-- 4. 생애주기 자산계획 (버튼 클릭 시 펼쳐짐) -->
-      <section class="card" id="plan-section" hidden>
+      <section class="card is-white-card" id="plan-section" hidden>
         <span class="step-pill">STEP 4</span>
         <div class="section-head">
           <h2>🌱 4. 생애주기 자산계획</h2>
@@ -394,11 +394,15 @@
           <div class="equation-bar" id="equation-bar">
             <div class="eq-seg eq-pension" id="eq-bar-pension" style="width: 0%"></div>
             <div class="eq-seg eq-assets" id="eq-bar-assets" style="width: 0%"></div>
+            <div class="eq-seg eq-post-gain" id="eq-bar-post-gain" style="width: 0%"></div>
             <div class="eq-seg eq-shortfall" id="eq-bar-shortfall" style="width: 0%"></div>
+            <div class="eq-need-line" id="eq-need-line" hidden></div>
+            <div class="eq-seg eq-surplus" id="eq-bar-surplus" hidden></div>
           </div>
           <div class="equation-legend">
-            <span><i class="dot-blue"></i> 국민연금 수령 총액</span>
+            <span><i class="dot-pension"></i> 국민연금 수령 총액</span>
             <span><i class="dot-assets"></i> 내 은퇴 시 자산 합계</span>
+            <span><i class="dot-gain"></i> 은퇴 후 운용수익</span>
             <span id="eq-legend-shortfall" hidden><i class="dot-red"></i> 부족 금액</span>
           </div>
         </div>
@@ -467,10 +471,35 @@
               </div>
             </div>
 
-            <div class="crisis-weights-box">
-              <strong class="crisis-weights-title">자산 비중 변화 (리밸런싱 없이 그냥 둔 경우)</strong>
-              <div class="crisis-weights-list" id="crisis-weights-list"></div>
-              <p class="crisis-stock-warn" id="crisis-stock-warn" hidden></p>
+            <div class="crisis-weights-grid">
+              <div class="crisis-weights-box">
+                <strong class="crisis-weights-title">자산 비중 변화 (리밸런싱 없이 그냥 둔 경우)</strong>
+                <div class="crisis-weights-list" id="crisis-weights-list"></div>
+                <p class="crisis-stock-warn" id="crisis-stock-warn" hidden></p>
+              </div>
+
+              <div class="crisis-weights-box" id="crisis-rebalance-box" hidden>
+                <div class="crisis-rebalance-head">
+                  <strong class="crisis-weights-title">매년 리밸런싱한 경우 (나이 들수록 예금·채권↑)</strong>
+                  <button type="button" class="info-btn" data-caution-key="rebalance" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+                </div>
+                <div class="crisis-weights-list" id="crisis-rebalance-list"></div>
+                <p class="crisis-rebalance-note" id="crisis-rebalance-note"></p>
+              </div>
+            </div>
+
+            <div class="crisis-table-wrap" id="crisis-rebalance-compare-wrap" hidden>
+              <table class="crisis-compare-table">
+                <thead>
+                  <tr>
+                    <th>비교 항목</th>
+                    <th>리밸런싱 안 함</th>
+                    <th>매년 리밸런싱</th>
+                  </tr>
+                </thead>
+                <tbody id="crisis-rebalance-tbody"></tbody>
+              </table>
+              <p class="crisis-rebalance-tradeoff" id="crisis-rebalance-tradeoff" hidden></p>
             </div>
 
             <span class="crisis-basis-note" id="crisis-basis-note">2008년 금융위기 때 주식 최대 낙폭 −54.5% 기준</span>
