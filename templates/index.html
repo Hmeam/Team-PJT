@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>내 노후 연금 시뮬레이터 (Pension Life Simulator)</title>
+  <title>연금 체력 연구소 (Pension Life Simulator)</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 </head>
@@ -15,17 +16,17 @@
         <div class="brand-logo-row">
           <span class="brand-logo" aria-hidden="true">🌱</span>
           <div class="brand-title-group">
-            <h1 class="brand-title">연금 체력 연구소</h1>
-            <p class="brand-subtitle">KOSIS·보건복지부 공식 데이터 × 국민연금 시뮬레이터</p>
+            <h1 class="brand-title t-app-title">연금 체력 연구소</h1>
+            <p class="brand-subtitle t-app-sub">KOSIS·보건복지부 공식 데이터 × 국민연금 시뮬레이터</p>
           </div>
         </div>
       </div>
 
       <nav class="tab-nav" role="tablist" aria-label="시뮬레이터 단계">
-        <button type="button" class="tab-btn active" id="tab-btn-1" data-tab="tab-1" role="tab" aria-selected="true">
+        <button type="button" class="tab-btn t-tab active" id="tab-btn-1" data-tab="tab-1" role="tab" aria-selected="true">
           ① 우리가 짊어질 미래
         </button>
-        <button type="button" class="tab-btn" id="tab-btn-2" data-tab="tab-2" role="tab" aria-selected="false">
+        <button type="button" class="tab-btn t-tab" id="tab-btn-2" data-tab="tab-2" role="tab" aria-selected="false">
           ② 내 노후 설계
         </button>
       </nav>
@@ -46,7 +47,7 @@
           <div class="birth-input-block">
             <div class="birth-input-row">
               <label class="field-group">
-                <span>출생연도</span>
+                <span class="t-label-chip">출생연도</span>
                 <input type="number" id="birth-year-input" min="1940" max="2010" value="2005" />
               </label>
               <button type="button" id="birth-apply-btn" class="btn-apply">적용</button>
@@ -65,14 +66,14 @@
         <span class="step-pill">STEP 2</span>
         <div class="section-head">
           <h2>🏋️ 2. 청년의 어깨 무게 <span class="year-badge" id="shoulder-year-badge">2026년 (추계)</span></h2>
-          <span class="high-burden-badge" id="high-burden-badge" hidden>⚠️ 고부담 주의보</span>
+          <span class="high-burden-badge" id="high-burden-badge" hidden>고부담 주의보</span>
           <button type="button" class="info-btn" data-caution-key="population_shoulder" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
         </div>
 
         <!-- 요약 카드 1개 (중위 추계 기준) -->
         <div class="stat-single">
           <div class="stat-box">
-            <span class="stat-label">청년 10명당 노년부양비</span>
+            <span class="stat-label t-label-chip">청년 10명당 노년부양비</span>
             <strong class="stat-value" id="stat-elderly-count">-명</strong>
           </div>
           <p class="verify-note" style="text-align: center; margin-top: 6px;">통계청 장래인구추계 중위 추계 기준</p>
@@ -133,7 +134,7 @@
         </div>
         <div class="paygo-salary-bar">
           <div class="paygo-salary-row">
-            <label for="paygo-salary-input" class="paygo-salary-label">월급(세전)</label>
+            <label for="paygo-salary-input" class="paygo-salary-label t-label-chip">월급(세전)</label>
             <div class="paygo-salary-controls">
               <div class="input-unit-wrap paygo-input-wrap">
                 <input id="paygo-salary-input" type="text" inputmode="numeric" class="money-input" value="3,193,511" aria-label="월급(세전)">
@@ -153,7 +154,7 @@
           <small class="paygo-2070-note" id="paygo-2070-note" hidden>내가 연금을 받기 시작하는 해 바로 다음 해예요</small>
         </div>
         <div class="chart-legend-note">
-          <span><i class="dot-mint"></i> 기금 소진 전 (법정 보험료)</span>
+          <span><i class="dot-before"></i> 기금 소진 전 (법정 보험료)</span>
           <span><i class="dot-red"></i> 기금 소진 후 (필요 보험료)</span>
           <span><i class="dot-outline"></i> 내 65세 연도 강조</span>
         </div>
@@ -203,19 +204,19 @@
         <form id="pension-form">
           <div class="form-grid">
             <label class="field-group">
-              <span>출생연도 (①에서 연동)</span>
+              <span class="t-label-chip">출생연도 (①에서 연동)</span>
               <input type="number" id="pension-birth-year" min="1950" max="2015" value="2005" readonly />
             </label>
             <label class="field-group">
-              <span>취업 나이 (가입 시작)</span>
+              <span class="t-label-chip">취업 나이 (가입 시작)</span>
               <input type="number" id="start-age-input" min="18" max="59" value="27" required />
             </label>
             <label class="field-group">
-              <span>세전 월급 (원)</span>
+              <span class="t-label-chip">세전 월급 (원)</span>
               <input type="text" inputmode="numeric" class="money-input" id="salary-input" value="3,500,000" required />
             </label>
             <label class="field-group">
-              <span>은퇴 나이</span>
+              <span class="t-label-chip">은퇴 나이</span>
               <input type="number" id="retire-age-input" min="40" max="75" value="60" required />
             </label>
           </div>
@@ -228,11 +229,11 @@
             </div>
             <div class="form-grid advanced-grid">
               <label class="field-group">
-                <span>연 임금상승률 (%)</span>
+                <span class="t-label-chip">연 임금상승률 (%)</span>
                 <input type="number" id="wage-growth-input" step="0.1" min="0" max="15" value="3.4" />
               </label>
               <label class="field-group">
-                <span>연 물가상승률 (%)</span>
+                <span class="t-label-chip">연 물가상승률 (%)</span>
                 <input type="number" id="inflation-input" step="0.1" min="0" max="15" value="2.0" />
               </label>
             </div>
@@ -303,11 +304,11 @@
         <!-- 기준선 표시 -->
         <div class="living-benchmarks" id="living-benchmarks">
           <div class="benchmark-row">
-            <span>최소생활비 (월 139.2만 원) 대비</span>
+            <span class="t-label-chip">최소생활비 (월 139.2만 원) 대비</span>
             <strong id="life-min-ratio">-</strong>
           </div>
           <div class="benchmark-row">
-            <span>적정생활비 (월 197.6만 원)까지 부족액</span>
+            <span class="t-label-chip">적정생활비 (월 197.6만 원)까지 부족액</span>
             <strong id="life-adequate-shortfall">-</strong>
           </div>
         </div>
@@ -334,11 +335,11 @@
 
         <div class="form-grid">
           <label class="field-group">
-            <span>현재 모아둔 자산 (원)</span>
+            <span class="t-label-chip">현재 모아둔 자산 (원)</span>
             <input type="text" inputmode="numeric" class="money-input" id="plan-current-assets" value="10,000,000" />
           </label>
           <label class="field-group">
-            <span>목표 노후 월 생활비 (오늘 가치, 원)</span>
+            <span class="t-label-chip">목표 노후 월 생활비 (오늘 가치, 원)</span>
             <input type="text" inputmode="numeric" class="money-input" id="plan-target-living" value="1,976,000" />
           </label>
         </div>
@@ -346,7 +347,7 @@
         <!-- 월 저축 슬라이더 -->
         <div class="slider-wrap">
           <div class="slider-header">
-            <span>월 추가 저축액 (아래 자산 비중대로 나눠 투자)</span>
+            <span class="t-label-chip">월 추가 저축액 (아래 자산 비중대로 나눠 투자)</span>
             <strong id="plan-saving-display">300,000원</strong>
           </div>
           <input type="range" id="plan-saving-slider" min="0" max="3000000" step="50000" value="300000" />
@@ -397,7 +398,7 @@
           </div>
           <div class="equation-legend">
             <span><i class="dot-blue"></i> 국민연금 수령 총액</span>
-            <span><i class="dot-green"></i> 내 은퇴 시 자산 합계</span>
+            <span><i class="dot-assets"></i> 내 은퇴 시 자산 합계</span>
             <span id="eq-legend-shortfall" hidden><i class="dot-red"></i> 부족 금액</span>
           </div>
         </div>
@@ -405,14 +406,14 @@
         <!-- 결과 상단 카드 2개 나란히 배치 -->
         <div class="equation-cards-2">
           <div class="retire-total-card" id="retire-total-card">
-            <span id="retire-total-label">내 은퇴 시 자산 합계 (오늘 가치)</span>
+            <span class="t-label-chip" id="retire-total-label">내 은퇴 시 자산 합계 (오늘 가치)</span>
             <div class="retire-total-right">
               <strong id="retire-total-present">-원</strong>
             </div>
           </div>
 
           <div class="pension-total-card" id="pension-total-card">
-            <span>국민연금 수령 총액 (오늘 가치)</span>
+            <span class="t-label-chip">국민연금 수령 총액 (오늘 가치)</span>
             <strong id="pension-total-present">-원</strong>
             <small id="pension-total-sub">65세부터 수령 · 90세까지 25년</small>
           </div>
@@ -424,12 +425,12 @@
         <!-- 60~65세 공백 기간 강조 카드 + 결과 요약 -->
         <div class="plan-summary-grid plan-summary-grid-2">
           <div class="plan-stat-card" id="plan-required-card">
-            <span>기대수명까지 유지하려면 필요한 월 저축</span>
+            <span class="t-label-chip">기대수명까지 유지하려면 필요한 월 저축</span>
             <strong id="plan-required-saving">-원</strong>
             <small class="saving-compare-note" id="plan-saving-compare" hidden></small>
           </div>
           <div class="plan-stat-card" id="plan-depletion-card">
-            <span>자산 소진 예상 나이</span>
+            <span class="t-label-chip">자산 소진 예상 나이</span>
             <strong id="plan-depletion-age">-</strong>
             <small class="depletion-note" id="plan-depletion-note" hidden></small>
           </div>
@@ -438,7 +439,7 @@
         <!-- 위기 버튼 & 위기 비교 배너 -->
         <div class="crisis-controls">
           <button type="button" class="btn-crisis" id="crisis-toggle-btn">
-            ⚠️ 은퇴 직후 2008년 같은 폭락이 오면?
+            은퇴 직후 2008년 같은 폭락이 오면?
           </button>
           <div class="crisis-summary" id="crisis-summary" hidden>
             <div class="crisis-table-wrap">

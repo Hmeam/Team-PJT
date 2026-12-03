@@ -3,6 +3,13 @@
  * 모든 계산은 Python 백엔드 API가 수행하며, JS는 API 결과를 표시하고 차트/UI를 갱신한다.
  * ========================================================================== */
 
+if (typeof Chart !== "undefined" && Chart.defaults) {
+  Chart.defaults.font.family = '"Pretendard", -apple-system, "Malgun Gothic", sans-serif';
+  Chart.defaults.font.size = 12;
+  Chart.defaults.font.weight = "500";
+  Chart.defaults.color = "#4E5968";
+}
+
 const state = {
   birthYear: 2005,
   scenario: "중위",
@@ -475,13 +482,10 @@ function renderPopulationChart(popData, animatePaygo = false) {
   const series = paygo.chart_series || [];
   const highlightBarYear = my65 ? my65.highlight_bar_year : null;
 
-  const labels = series.map((r) => {
-    const tag = r.year === highlightBarYear ? " · 내 65세" : "";
-    return `${r.year}(${r.phase}${tag})`;
-  });
+  const labels = series.map((r) => String(r.year));
   const values = series.map((r) => r.employee_monthly_man_won);
-  const bgColors = series.map((r) => (r.phase === "소진 전" ? "#1D9E75" : "#E5604D"));
-  const borderColors = series.map((r) => (r.year === highlightBarYear ? "#1F2D27" : "transparent"));
+  const bgColors = series.map((r) => (r.phase === "소진 전" ? "#3182F6" : "#F04452"));
+  const borderColors = series.map((r) => (r.year === highlightBarYear ? "#1B64DA" : "transparent"));
   const borderWidths = series.map((r) => (r.year === highlightBarYear ? 3.5 : 0));
 
   const firstPostIdx = series.findIndex((r) => r.phase === "소진 후");
@@ -520,7 +524,7 @@ function renderPopulationChart(popData, animatePaygo = false) {
           backgroundColor: bgColors,
           borderColor: borderColors,
           borderWidth: borderWidths,
-          borderRadius: 10,
+          borderRadius: 6,
           maxBarThickness: 54,
         },
       ],
@@ -547,13 +551,15 @@ function renderPopulationChart(popData, animatePaygo = false) {
       },
       scales: {
         x: {
-          ticks: { font: { size: 13 }, color: "#1F2D27" },
+          grid: { color: "#E5E8EB" },
+          ticks: { font: { size: 12, weight: "500" }, color: "#4E5968", maxRotation: 0, minRotation: 0 },
         },
         y: {
           beginAtZero: true,
           suggestedMax,
-          ticks: { font: { size: 13 }, color: "#1F2D27" },
-          title: { display: true, text: "직장인 본인 월 부담액 (만 원)", font: { size: 13, weight: "bold" }, color: "#1F2D27" },
+          grid: { color: "#E5E8EB" },
+          ticks: { font: { size: 12, weight: "500" }, color: "#4E5968" },
+          title: { display: true, text: "직장인 본인 월 부담액 (만 원)", font: { size: 12, weight: "500" }, color: "#4E5968" },
         },
       },
     },
@@ -744,15 +750,15 @@ async function fetchLifeSimulation(monthlyPresent, monthlyNominal) {
     const barsEl = document.getElementById("expense-bars");
     barsEl.innerHTML = "";
     data.items.forEach((it) => {
-      const icon = EXPENSE_ICONS[it.key] || "📌";
+      const partialCls = it.fulfillment_pct < 100 ? " is-partial" : "";
       const row = document.createElement("div");
       row.innerHTML = `
         <div class="expense-item-head">
-          <span>${icon} ${it.label} (비중 ${it.ratio_pct}%)</span>
+          <span>${it.label} (비중 ${it.ratio_pct}%)</span>
           <span>${fmtWon(it.covered_amount)} / ${fmtWon(it.target_amount)} (${it.fulfillment_pct}%)</span>
         </div>
         <div class="expense-track">
-          <div class="expense-fill" style="width: 0%"></div>
+          <div class="expense-fill${partialCls}" style="width: 0%"></div>
         </div>
       `;
       barsEl.appendChild(row);
@@ -1013,13 +1019,13 @@ function renderPlanChart(planData) {
     {
       label: "평상시 자산 (오늘 가치)",
       data: normalSeries,
-      borderColor: "#1D9E75",
-      backgroundColor: "rgba(29, 158, 117, 0.10)",
+      borderColor: "#3182F6",
+      backgroundColor: "rgba(49, 130, 246, 0.10)",
       borderWidth: 3,
       fill: true,
       tension: 0.2,
       pointRadius: planData.timeline.map((t) => (t.age === depAge ? 7 : 2)),
-      pointBackgroundColor: planData.timeline.map((t) => (t.age === depAge ? "#E5604D" : "#1D9E75")),
+      pointBackgroundColor: planData.timeline.map((t) => (t.age === depAge ? "#F04452" : "#3182F6")),
     },
   ];
 
@@ -1029,13 +1035,13 @@ function renderPlanChart(planData) {
     datasets.push({
       label: "위기 시 자산 (은퇴 직후 폭락 가정)",
       data: crisisTimeline.map((t) => t.balance_present),
-      borderColor: "#E5604D",
+      borderColor: "#F04452",
       borderWidth: 3,
       borderDash: [5, 4],
       fill: false,
       tension: 0.2,
       pointRadius: crisisTimeline.map((t) => (t.age === crisisDep ? 7 : 2)),
-      pointBackgroundColor: "#E5604D",
+      pointBackgroundColor: "#F04452",
     });
   }
 
@@ -1070,15 +1076,17 @@ function renderPlanChart(planData) {
       },
       scales: {
         x: {
-          ticks: { font: { size: 13 }, color: "#1F2D27" },
-          title: { display: true, text: "나이 (세)", font: { size: 13, weight: "bold" }, color: "#1F2D27" },
+          grid: { color: "#E5E8EB" },
+          ticks: { font: { size: 12, weight: "500" }, color: "#4E5968" },
+          title: { display: true, text: "나이 (세)", font: { size: 12, weight: "500" }, color: "#4E5968" },
         },
         y: {
           beginAtZero: true,
-          title: { display: true, text: "자산 잔액 (오늘 가치, 원)", font: { size: 13, weight: "bold" }, color: "#1F2D27" },
+          grid: { color: "#E5E8EB" },
+          title: { display: true, text: "자산 잔액 (오늘 가치, 원)", font: { size: 12, weight: "500" }, color: "#4E5968" },
           ticks: {
-            font: { size: 13 },
-            color: "#1F2D27",
+            font: { size: 12, weight: "500" },
+            color: "#4E5968",
             callback: (val) => `${Math.round(Number(val) / 10000).toLocaleString("ko-KR")}만`,
           },
         },
