@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>내 노후 연금 시뮬레이터 (Pension Life Simulator)</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 상단 헤더 & 탭 네비게이션 -->
+    <header class="top-header">
+      <div class="brand-wrap">
+        <span class="brand-badge">2030 노후 테스트</span>
+        <h1 class="brand-title">내 노후 연금 시뮬레이터</h1>
+        <p class="brand-subtitle">국민연금만으로 노후가 충분한지, 얼마를 더 모아야 하는지 직접 확인해 보세요.</p>
+      </div>
+
+      <nav class="tab-nav" role="tablist" aria-label="시뮬레이터 단계">
+        <button type="button" class="tab-btn active" id="tab-btn-1" data-tab="tab-1" role="tab" aria-selected="true">
+          ① 우리가 짊어질 미래
+        </button>
+        <button type="button" class="tab-btn" id="tab-btn-2" data-tab="tab-2" role="tab" aria-selected="false">
+          ② 내 노후 설계
+        </button>
+      </nav>
+    </header>
+
+    <!-- =================================================================== -->
+    <!-- 탭 1: ① 우리가 짊어질 미래 (인구구조 변화 & 청년의 어깨 무게) -->
+    <!-- =================================================================== -->
+    <main id="tab-1" class="tab-panel active" role="tabpanel">
+      <!-- 1. 출생연도 입력 -->
+      <section class="card">
+        <div class="section-head">
+          <h2>1. 나의 기준 연도</h2>
+          <button type="button" class="info-btn" data-caution-key="population" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+        </div>
+        <div class="inline-form">
+          <label class="field-group">
+            <span>출생연도</span>
+            <input type="number" id="birth-year-input" min="1950" max="2015" value="1998" />
+          </label>
+          <div class="highlight-banner" id="age-65-banner">
+            당신이 65세가 되는 해는 <strong id="target-65-year">2063년</strong>입니다.
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. 청년의 어깨 무게 카드 -->
+      <section class="card shoulder-card">
+        <div class="section-head">
+          <h2>2. 청년의 어깨 무게 <span class="year-badge" id="shoulder-year-badge">2026년 (추계)</span></h2>
+          <button type="button" class="info-btn" data-caution-key="population" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+        </div>
+
+        <!-- 시나리오 선택 버튼 3개 -->
+        <div class="scenario-bar" role="group" aria-label="인구 추계 시나리오">
+          <button type="button" class="scenario-btn" data-scenario="고위">고위 추계 (낙관)</button>
+          <button type="button" class="scenario-btn active" data-scenario="중위">중위 추계 (기본)</button>
+          <button type="button" class="scenario-btn" data-scenario="저위">저위 추계 (비관)</button>
+        </div>
+
+        <!-- 요약 카드 2개 -->
+        <div class="stat-grid-2">
+          <div class="stat-box">
+            <span class="stat-label">청년 10명당 어르신</span>
+            <strong class="stat-value" id="stat-elderly-count">-명</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">노년부양비 (청년 100명당)</span>
+            <strong class="stat-value" id="stat-dependency-ratio">-명</strong>
+          </div>
+        </div>
+
+        <!-- 청년 10명 + 나무판 + 노인 캐릭터 무대 -->
+        <div class="shoulder-stage" id="shoulder-stage">
+          <div class="board-assembly" id="board-assembly">
+            <div class="elderly-layer" id="elderly-layer" aria-label="나무판 위 어르신 캐릭터"></div>
+            <svg class="wooden-plank" id="wooden-plank" viewBox="0 0 600 32" preserveAspectRatio="none" aria-hidden="true">
+              <path id="plank-path" d="M 8 10 Q 300 10 592 10 L 592 22 Q 300 22 8 22 Z" fill="#c98b4b" stroke="#8a5624" stroke-width="2" />
+            </svg>
+          </div>
+          <div class="youth-crowd" id="youth-crowd" aria-label="나무판을 들고 있는 청년 10명">
+            <div class="youth-row youth-row-back" id="youth-row-back"></div>
+            <div class="youth-row youth-row-front" id="youth-row-front"></div>
+          </div>
+        </div>
+
+        <!-- 연도 슬라이더 (2005~2072) -->
+        <div class="slider-wrap">
+          <div class="slider-header">
+            <span>연도 탐색 (2005~2072년)</span>
+            <strong id="slider-year-display">2026년</strong>
+          </div>
+          <input type="range" id="pop-year-slider" min="2005" max="2072" value="2026" step="1" />
+          <div class="slider-ticks" id="pop-slider-ticks">
+            <span class="tick" data-year="2005">2005</span>
+            <span class="tick tick-now" data-year="2026">2026(현재)</span>
+            <span class="tick tick-65" id="tick-my-65" data-year="2063">2063(내 65세)</span>
+            <span class="tick" data-year="2072">2072</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. 노년부양비 선 그래프 -->
+      <section class="card">
+        <div class="section-head">
+          <h2>3. 연도별 노년부양비 변화 (생산연령인구 100명당 명)</h2>
+          <button type="button" class="info-btn" data-caution-key="population" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+        </div>
+        <div class="chart-legend-note">
+          <span><i class="line-solid"></i> 2005~2021 실적</span>
+          <span><i class="line-dashed"></i> 2022~2072 추계</span>
+          <span><i class="line-highlight"></i> 내 65세 도달 연도</span>
+        </div>
+        <div class="chart-box">
+          <canvas id="population-chart"></canvas>
+        </div>
+        <p class="verify-note" id="pop-verify-note"></p>
+      </section>
+
+      <!-- 탭 1 챗봇 -->
+      <section class="card chat-card">
+        <div class="section-head">
+          <h2>AI 도우미에게 물어보기 (인구구조)</h2>
+          <button type="button" class="info-btn" data-caution-key="chat" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+        </div>
+        <div class="chat-messages" id="chat-messages-1">
+          <div class="chat-bubble bot">현재 보고 계신 인구 추계 숫자를 바탕으로 궁금한 점을 쉽게 설명해 드릴게요!</div>
+        </div>
+        <form class="chat-form" id="chat-form-1" data-tab="population">
+          <input type="text" id="chat-input-1" placeholder="예: 2063년에는 청년 1명이 노인 몇 명을 부양하나요?" required />
+          <button type="submit" class="btn-secondary">질문</button>
+        </form>
+      </section>
+
+      <!-- 다음 탭 연결 버튼 -->
+      <section class="card cta-card">
+        <p class="cta-text">인구구조가 이렇게 바뀐다면, <strong>그럼 내 연금은 얼마나 나올까?</strong></p>
+        <button type="button" class="btn-primary btn-lg" id="go-to-tab-2-btn">내 노후 계산해보기 →</button>
+      </section>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- 탭 2: ② 내 노후 설계 (연금 계산 → 생활 시뮬레이션 → 생애주기 자산계획) -->
+    <!-- =================================================================== -->
+    <main id="tab-2" class="tab-panel" role="tabpanel" hidden>
+      <!-- 1. 입력 -->
+      <section class="card">
+        <div class="section-head">
+          <h2>1. 내 근로·연금 정보 입력</h2>
+          <button type="button" class="info-btn" data-caution-key="input" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+        </div>
+
+        <form id="pension-form">
+          <div class="form-grid">
+            <label class="field-group">
+              <span>출생연도 (①에서 연동)</span>
+              <input type="number" id="pension-birth-year" min="1950" max="2015" value="1998" readonly />
+            </label>
+            <label class="field-group">
+              <span>취업 나이 (가입 시작)</span>
+              <input type="number" id="start-age-input" min="18" max="59" value="27" required />
+            </label>
+            <label class="field-group">
+              <span>세전 월급 (원)</span>
+              <input type="number" id="salary-input" min="0" step="10000" value="3500000" required />
+            </label>
+            <label class="field-group">
+              <span>은퇴 나이</span>
+              <input type="number" id="retire-age-input" min="40" max="75" value="60" required />
+            </label>
+          </div>
+
+          <!-- 고급 설정 (기본 펼침) -->
+          <div class="advanced-details">
+            <div class="advanced-header">
+              <span>고급 설정 (임금·물가상승률 가정)</span>
+              <button type="button" class="info-btn" data-caution-key="assumptions" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+            </div>
+            <div class="form-grid advanced-grid">
+              <label class="field-group">
+                <span>연 임금상승률 (%)</span>
+                <input type="number" id="wage-growth-input" step="0.1" min="0" max="15" value="3.4" />
+              </label>
+              <label class="field-group">
+                <span>연 물가상승률 (%)</span>
+                <input type="number" id="inflation-input" step="0.1" min="0" max="15" value="2.0" />
+              </label>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn-primary">내 예상 연금 계산하기</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 2. 내 연금 결과 (카드 뒤집기 애니메이션) -->
+      <section class="card" id="pension-result-section" hidden>
+        <div class="section-head">
+          <h2>2. 내 예상 국민연금 결과</h2>
+          <button type="button" class="info-btn" data-caution-key="result" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+        </div>
+
+        <div class="flip-card" id="pension-flip-card">
+          <div class="flip-card-inner">
+            <div class="flip-card-front">
+              <p>계산 중...</p>
+            </div>
+            <div class="flip-card-back">
+              <span class="result-badge" id="pension-status-badge">-</span>
+              <p class="result-main-label">오늘 가치 기준 예상 월 연금</p>
+              <div class="result-main-value" id="pension-present-monthly">-</div>
+              <p class="result-sub-value" id="pension-nominal-monthly">수급 시점 명목 금액: -</p>
+              <div class="result-meta-grid">
+                <div>
+                  <span>총 가입기간</span>
+                  <strong id="pension-contrib-period">-</strong>
+                </div>
+                <div>
+                  <span>본인 총 납입액 (오늘 가치)</span>
+                  <strong id="pension-emp-contrib-present">-</strong>
+                </div>
+                <div>
+                  <span>수급 개시</span>
+                  <strong id="pension-start-info">-</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. 생활 시뮬레이션 -->
+      <section class="card" id="life-sim-section" hidden>
+        <div class="section-head">
+          <h2>3. 이 연금으로 누릴 수 있는 노후 생활</h2>
+          <button type="button" class="info-btn" data-caution-key="life" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+        </div>
+
+        <div class="grade-card" id="life-grade-card">
+          <div class="grade-icon" id="life-grade-icon">🏠</div>
+          <div class="grade-info">
+            <span class="grade-tag" id="life-grade-badge">-</span>
+            <h3 id="life-grade-title">-</h3>
+            <p id="life-grade-desc">-</p>
+          </div>
+        </div>
+
+        <!-- 기준선 표시 -->
+        <div class="living-benchmarks" id="living-benchmarks">
+          <div class="benchmark-row">
+            <span>최소생활비 (월 139.2만 원) 대비</span>
+            <strong id="life-min-ratio">-</strong>
+          </div>
+          <div class="benchmark-row">
+            <span>적정생활비 (월 197.6만 원)까지 부족액</span>
+            <strong id="life-adequate-shortfall">-</strong>
+          </div>
+        </div>
+
+        <!-- 6개 항목 차오르는 막대 -->
+        <div class="expense-bars" id="expense-bars"></div>
+
+        <div class="form-actions start-plan-wrap">
+          <button type="button" class="btn-primary btn-lg" id="start-plan-btn">노후계획 세워보기 start</button>
+        </div>
+      </section>
+
+      <!-- 4. 생애주기 자산계획 (버튼 클릭 시 펼쳐짐) -->
+      <section class="card" id="plan-section" hidden>
+        <div class="section-head">
+          <h2>4. 생애주기 자산계획</h2>
+          <button type="button" class="info-btn" data-caution-key="plan" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+        </div>
+
+        <div class="highlight-banner" id="plan-age-summary" style="margin-bottom: 14px;">
+          적용 나이: 현재 <strong>-세</strong> → 은퇴 <strong>-세</strong> (위 입력값에서 자동 적용)
+        </div>
+
+        <div class="form-grid">
+          <label class="field-group">
+            <span>기대수명 (세)</span>
+            <input type="number" id="plan-life-exp" min="70" max="110" value="90" />
+          </label>
+          <label class="field-group">
+            <span>현재 모아둔 자산 (원)</span>
+            <input type="number" id="plan-current-assets" min="0" step="1000000" value="10000000" />
+          </label>
+          <label class="field-group">
+            <span>목표 노후 월 생활비 (오늘 가치, 원)</span>
+            <input type="number" id="plan-target-living" min="500000" step="50000" value="1976000" />
+          </label>
+        </div>
+
+        <!-- 월 저축 슬라이더 -->
+        <div class="slider-wrap">
+          <div class="slider-header">
+            <span>월 추가 저축액 (아래 자산 비중대로 나눠 투자)</span>
+            <strong id="plan-saving-display">300,000원</strong>
+          </div>
+          <input type="range" id="plan-saving-slider" min="0" max="3000000" step="50000" value="300000" />
+        </div>
+
+        <!-- 자산 비중 슬라이더 3개 (합계 100% 유지) -->
+        <div class="weights-box">
+          <div class="weights-header">
+            <h3>자산 배분 비중 (합계 100% 유지)</h3>
+            <span class="portfolio-return-badge">포트폴리오 기대수익률: <strong id="portfolio-return-pct">-</strong></span>
+          </div>
+          <div class="weight-sliders" id="weight-sliders">
+            <div class="weight-row">
+              <label for="w-deposit">예금</label>
+              <input type="range" id="w-deposit" class="weight-slider" data-asset="deposit" min="0" max="100" value="40" />
+              <span class="weight-val" id="w-deposit-val">40%</span>
+            </div>
+            <div class="weight-row">
+              <label for="w-bond">채권</label>
+              <input type="range" id="w-bond" class="weight-slider" data-asset="bond" min="0" max="100" value="20" />
+              <span class="weight-val" id="w-bond-val">20%</span>
+            </div>
+            <div class="weight-row">
+              <label for="w-stock">주식</label>
+              <input type="range" id="w-stock" class="weight-slider" data-asset="stock" min="0" max="100" value="40" />
+              <span class="weight-val" id="w-stock-val">40%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 자산 카드 3개 (수익률 + MDD) -->
+        <div class="asset-cards-grid" id="asset-cards-grid"></div>
+
+        <!-- 60~65세 공백 기간 강조 카드 + 결과 요약 -->
+        <div class="plan-summary-grid">
+          <div class="gap-highlight-card">
+            <span class="gap-label" id="gap-period-label">은퇴 후 연금 개시 전 공백 기간에 쓰는 돈</span>
+            <strong class="gap-value" id="gap-period-spending">-원</strong>
+          </div>
+          <div class="plan-stat-card">
+            <span>기대수명까지 유지하려면 필요한 월 저축</span>
+            <strong id="plan-required-saving">-원</strong>
+          </div>
+          <div class="plan-stat-card">
+            <span>자산 소진 예상 나이</span>
+            <strong id="plan-depletion-age">-</strong>
+          </div>
+        </div>
+
+        <!-- 위기 버튼 & 위기 비교 배너 -->
+        <div class="crisis-controls">
+          <button type="button" class="btn-crisis" id="crisis-toggle-btn">
+            은퇴 직후 2008년 같은 폭락이 오면?
+          </button>
+          <div class="crisis-summary" id="crisis-summary" hidden>
+            <span id="crisis-diff-text">-</span>
+            <span id="crisis-loss-text">-</span>
+          </div>
+        </div>
+
+        <!-- 나이별 자산 그래프 -->
+        <div class="chart-box">
+          <canvas id="plan-chart"></canvas>
+        </div>
+      </section>
+
+      <!-- 탭 2 챗봇 -->
+      <section class="card chat-card">
+        <div class="section-head">
+          <h2>AI 도우미에게 물어보기 (연금·자산계획)</h2>
+          <button type="button" class="info-btn" data-caution-key="chat" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+        </div>
+        <div class="chat-messages" id="chat-messages-2">
+          <div class="chat-bubble bot">계산된 연금과 생애주기 자산계획 결과를 바탕으로 궁금한 점을 쉽게 설명해 드릴게요!</div>
+        </div>
+        <form class="chat-form" id="chat-form-2" data-tab="plan">
+          <input type="text" id="chat-input-2" placeholder="예: 60~65세 공백 기간을 버티려면 매달 얼마를 더 모아야 하나요?" required />
+          <button type="submit" class="btn-secondary">질문</button>
+        </form>
+      </section>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- 하단 공통: 계산 기준과 출처 보기 접이식 패널 -->
+    <!-- =================================================================== -->
+    <footer class="footer-section">
+      <details class="assumptions-panel" id="assumptions-panel">
+        <summary>
+          <span>계산 기준과 출처 보기</span>
+          <button type="button" class="info-btn" data-caution-key="assumptions" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
+        </summary>
+        <div class="assumptions-table-wrap">
+          <table class="assumptions-table">
+            <thead>
+              <tr>
+                <th>항목명</th>
+                <th>적용 값</th>
+                <th>단위</th>
+                <th>출처</th>
+                <th>기준연도</th>
+                <th>상태</th>
+              </tr>
+            </thead>
+            <tbody id="assumptions-tbody">
+              <tr><td colspan="6">불러오는 중...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </footer>
+  </div>
+
+  <!-- 공통 'i' 말풍선 팝업 (한 번에 하나만 열림) -->
+  <div id="info-popover" class="info-popover" role="dialog" aria-modal="false" hidden>
+    <div class="info-popover-arrow"></div>
+    <div class="info-popover-title">주의사항</div>
+    <ul class="info-popover-list" id="info-popover-list"></ul>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

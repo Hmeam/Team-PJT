@@ -1,0 +1,957 @@
+/* ==========================================================================
+ * 내 노후 연금 시뮬레이터 (Pension Life Simulator) - Frontend Controller
+ * 모든 계산은 Python 백엔드 API가 수행하며, JS는 API 결과를 표시하고 차트/UI를 갱신한다.
+ * ========================================================================== */
+
+const state = {
+  birthYear: 1998,
+  scenario: "중위",
+  selectedYear: 2026,
+  prevElderlyCount: 0,
+  populationData: null,
+  pensionData: null,
+  lifeData: null,
+  returnsData: null,
+  planData: null,
+  crisisEnabled: false,
+  baseCautions: {},
+  dynamicCautions: {},
+  activeInfoBtn: null,
+  popChart: null,
+  planChart: null,
+};
+
+const ASSET_KEYS = ["deposit", "bond", "stock"];
+const EXPENSE_ICONS = {
+  food: "🍚",
+  housing_living: "🏠",
+  medical: "🏥",
+  transport_comm: "🚌",
+  leisure_culture: "🎨",
+  clothing_etc: "👕",
+};
+
+function fmtWon(num) {
+  if (num === null || num === undefined || Number.isNaN(Number(num))) return "-";
+  return `${Math.round(Number(num)).toLocaleString("ko-KR")}원`;
+}
+
+function fmtManWon(num) {
+  if (num === null || num === undefined || Number.isNaN(Number(num))) return "-";
+  const man = Math.round(Number(num) / 10000);
+  return `월 ${man.toLocaleString("ko-KR")}만 원`;
+}
+
+/* ==========================================================================
+ * 'i' 주의사항 팝업 (7가지 규칙 준수)
+ * ========================================================================== */
+function setDynamicCautions(key, list) {
+  state.dynamicCautions[key] = Array.isArray(list) ? list : [];
+  const hasDynamic = state.dynamicCautions[key].length > 0;
+  document.querySelectorAll(`.info-btn[data-caution-key="${key}"] .info-dot`).forEach((dot) => {
+    dot.hidden = !hasDynamic;
+  });
+}
+
+function positionPopover(btn, popover) {
+  const rect = btn.getBoundingClientRect();
+  const popRect = popover.getBoundingClientRect();
+  const margin = 12;
+
+  let left = rect.right + 8;
+  let top = rect.top - 6;
+
+  // 오른쪽 화면 밖으로 나가면 버튼 왼쪽 또는 화면 안쪽으로 조정
+  if (left + popRect.width > window.innerWidth - margin) {
+    left = Math.max(margin, rect.left - popRect.width - 8);
+  }
+  if (left + popRect.width > window.innerWidth - margin) {
+    left = Math.max(margin, window.innerWidth - popRect.width - margin);
+  }
+  // 아래쪽 화면 밖으로 나가면 위로 조정
+  if (top + popRect.height > window.innerHeight - margin) {
+    top = Math.max(margin, window.innerHeight - popRect.height - margin);
+  }
+  if (top < margin) top = margin;
+
+  popover.style.left = `${left}px`;
+  popover.style.top = `${top}px`;
+}
+
+function closeInfoPopover() {
+  const popover = document.getElementById("info-popover");
+  if (!popover || popover.hidden) return;
+  const prevKey = state.activeInfoBtn ? state.activeInfoBtn.dataset.cautionKey : "";
+  popover.hidden = true;
+  if (state.activeInfoBtn) {
+    state.activeInfoBtn.setAttribute("aria-expanded", "false");
+    state.activeInfoBtn = null;
+  }
+  console.log(`[INFO] 팝업 닫기(${prevKey})`);
+}
+
+function openInfoPopover(btn) {
+  const popover = document.getElementById("info-popover");
+  const listEl = document.getElementById("info-popover-list");
+  const key = btn.dataset.cautionKey;
+
+  // 같은 'i' 다시 클릭 시 닫힘
+  if (state.activeInfoBtn === btn && !popover.hidden) {
+    closeInfoPopover();
+    return;
+  }
+
+  // 다른 'i'가 열려 있으면 먼저 닫기 (한 번에 하나만)
+  if (state.activeInfoBtn && state.activeInfoBtn !== btn) {
+    closeInfoPopover();
+  }
+
+  const baseList = state.baseCautions[key] || [];
+  const dynList = state.dynamicCautions[key] || [];
+  listEl.innerHTML = "";
+
+  baseList.forEach((msg) => {
+    const li = document.createElement("li");
+    li.textContent = msg;
+    listEl.appendChild(li);
+  });
+  dynList.forEach((msg) => {
+    const li = document.createElement("li");
+    li.className = "dynamic-caution";
+    li.textContent = `[계산 안내] ${msg}`;
+    listEl.appendChild(li);
+  });
+
+  if (baseList.length === 0 && dynList.length === 0) {
+    const li = document.createElement("li");
+    li.textContent = "등록된 주의사항이 없습니다.";
+    listEl.appendChild(li);
+  }
+
+  popover.hidden = false;
+  btn.setAttribute("aria-expanded", "true");
+  state.activeInfoBtn = btn;
+  positionPopover(btn, popover);
+  console.log(`[INFO] 팝업 열기(${key})`);
+}
+
+function initInfoPopovers() {
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest(".info-btn");
+    if (btn) {
+      e.preventDefault();
+      e.stopPropagation();
+      openInfoPopover(btn);
+      return;
+    }
+    const popover = document.getElementById("info-popover");
+    if (popover && !popover.hidden && !popover.contains(e.target)) {
+      closeInfoPopover();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeInfoPopover();
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    const popover = document.getElementById("info-popover");
+    if (state.activeInfoBtn && popover && !popover.hidden) {
+      positionPopover(state.activeInfoBtn, popover);
+    }
+  });
+}
+
+/* ==========================================================================
+ * 탭 전환
+ * ========================================================================== */
+function switchTab(tabId) {
+  closeInfoPopover();
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    const active = b.dataset.tab === tabId;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-selected", String(active));
+  });
+  document.querySelectorAll(".tab-panel").forEach((panel) => {
+    panel.hidden = panel.id !== tabId;
+  });
+  console.log(`[TAB] 탭 전환 -> ${tabId}`);
+}
+
+/* ==========================================================================
+ * SVG 캐릭터 (청년 10명 & 노인 캐릭터)
+ * ========================================================================== */
+function createYouthSvg(stressed) {
+  const brow = stressed
+    ? `<path d="M16 18 L22 21 M34 18 L28 21" stroke="#1f2937" stroke-width="1.8" stroke-linecap="round"/>`
+    : `<circle cx="19" cy="20" r="1.5" fill="#1f2937"/><circle cx="31" cy="20" r="1.5" fill="#1f2937"/>`;
+  const mouth = stressed
+    ? `<path d="M21 28 Q25 24 29 28" fill="none" stroke="#1f2937" stroke-width="1.8" stroke-linecap="round"/>`
+    : `<path d="M21 26 Q25 30 29 26" fill="none" stroke="#1f2937" stroke-width="1.8" stroke-linecap="round"/>`;
+  const sweat = stressed
+    ? `<path d="M40 12 C42 15 42 18 40 19 C38 18 38 15 40 12 Z" fill="#38bdf8"/>`
+    : "";
+
+  return `
+    <svg class="youth-char" viewBox="0 0 50 60" aria-hidden="true">
+      <!-- 두 팔을 위로 들어 판을 받침 -->
+      <path d="M14 34 L8 10" stroke="#fdba74" stroke-width="5" stroke-linecap="round"/>
+      <path d="M36 34 L42 10" stroke="#fdba74" stroke-width="5" stroke-linecap="round"/>
+      <!-- 몸통 -->
+      <rect x="15" y="31" width="20" height="22" rx="7" fill="#3b82f6"/>
+      <!-- 머리 -->
+      <circle cx="25" cy="22" r="11" fill="#fed7aa"/>
+      <path d="M14 20 Q25 8 36 20" fill="#1e293b"/>
+      ${brow}
+      ${mouth}
+      ${sweat}
+    </svg>
+  `;
+}
+
+function createElderlySvg(animatePop) {
+  return `
+    <svg class="elderly-char ${animatePop ? "pop-in" : ""}" viewBox="0 0 50 56" aria-hidden="true">
+      <!-- 몸통 -->
+      <rect x="14" y="31" width="22" height="20" rx="8" fill="#f97316"/>
+      <!-- 흰머리 & 얼굴 -->
+      <circle cx="25" cy="11" r="6" fill="#e5e7eb"/>
+      <circle cx="25" cy="22" r="11" fill="#fde68a"/>
+      <path d="M14 19 Q25 9 36 19" fill="#f3f4f6"/>
+      <!-- 동그란 안경 -->
+      <circle cx="20" cy="22" r="3.6" fill="none" stroke="#475569" stroke-width="1.5"/>
+      <circle cx="30" cy="22" r="3.6" fill="none" stroke="#475569" stroke-width="1.5"/>
+      <line x1="23.6" y1="22" x2="26.4" y2="22" stroke="#475569" stroke-width="1.4"/>
+      <circle cx="20" cy="22" r="1" fill="#1f2937"/>
+      <circle cx="30" cy="22" r="1" fill="#1f2937"/>
+      <path d="M22 28 Q25 30 28 28" fill="none" stroke="#92400e" stroke-width="1.4" stroke-linecap="round"/>
+    </svg>
+  `;
+}
+
+function renderShoulderStage(yearItem) {
+  const ratio = yearItem.old_age_dependency_ratio;
+  const elderlyCount = Math.max(1, Math.round(ratio / 10));
+  const stressed = elderlyCount >= 4;
+
+  document.getElementById("shoulder-year-badge").textContent = `${yearItem.year}년 (${yearItem.data_type})`;
+  document.getElementById("stat-elderly-count").textContent = `${(ratio / 10).toFixed(1)}명`;
+  document.getElementById("stat-dependency-ratio").textContent = `${ratio.toFixed(1)}명`;
+
+  // 무게에 따른 나무판 휘어짐 & 흔들림(최대 6도)
+  const stage = document.getElementById("shoulder-stage");
+  const swayDeg = Math.min(6, 0.8 + elderlyCount * 0.45);
+  const shakePx = Math.min(3, 0.3 + elderlyCount * 0.22);
+  stage.style.setProperty("--sway-deg", `${swayDeg.toFixed(2)}deg`);
+  stage.style.setProperty("--shake-px", `${shakePx.toFixed(2)}px`);
+
+  const bendY = Math.min(26, 10 + elderlyCount * 1.3);
+  document.getElementById("plank-path").setAttribute(
+    "d",
+    `M 8 10 Q 300 ${bendY} 592 10 L 592 22 Q 300 ${bendY + 12} 8 22 Z`
+  );
+
+  // 청년 10명 (뒷줄 5명, 앞줄 5명)
+  const youthHtml = Array.from({ length: 5 }, () => createYouthSvg(stressed)).join("");
+  document.getElementById("youth-row-back").innerHTML = youthHtml;
+  document.getElementById("youth-row-front").innerHTML = youthHtml;
+
+  // 노인 캐릭터 (한 줄 최대 6명, 넘으면 위로 쌓기)
+  const layer = document.getElementById("elderly-layer");
+  layer.innerHTML = "";
+  const perRow = 6;
+  const totalRows = Math.ceil(elderlyCount / perRow);
+  let rendered = 0;
+
+  for (let r = 0; r < totalRows; r++) {
+    const rowDiv = document.createElement("div");
+    rowDiv.className = "elderly-row";
+    const countInRow = Math.min(perRow, elderlyCount - rendered);
+    let rowHtml = "";
+    for (let c = 0; c < countInRow; c++) {
+      const idx = rendered + c;
+      const isNew = idx >= state.prevElderlyCount;
+      rowHtml += createElderlySvg(isNew);
+    }
+    rowDiv.innerHTML = rowHtml;
+    layer.appendChild(rowDiv);
+    rendered += countInRow;
+  }
+  state.prevElderlyCount = elderlyCount;
+}
+
+/* ==========================================================================
+ * 탭 1: 인구구조 조회 & 차트
+ * ========================================================================== */
+const verticalLinePlugin = {
+  id: "verticalHighlightLine",
+  afterDatasetsDraw(chart, _args, pluginOptions) {
+    const targetLabel = pluginOptions && pluginOptions.targetYear;
+    if (!targetLabel) return;
+    const xScale = chart.scales.x;
+    const yScale = chart.scales.y;
+    const idx = chart.data.labels.indexOf(String(targetLabel));
+    if (idx === -1) return;
+
+    const x = xScale.getPixelForValue(idx);
+    const ctx = chart.ctx;
+    ctx.save();
+    ctx.beginPath();
+    ctx.setLineDash([5, 5]);
+    ctx.strokeStyle = "#f97316";
+    ctx.lineWidth = 2;
+    ctx.moveTo(x, yScale.top);
+    ctx.lineTo(x, yScale.bottom);
+    ctx.stroke();
+
+    ctx.fillStyle = "#ea580c";
+    ctx.font = "bold 12px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`내 65세 (${targetLabel})`, x, yScale.top + 14);
+    ctx.restore();
+  },
+};
+
+function renderPopulationChart(popData) {
+  const ctx = document.getElementById("population-chart").getContext("2d");
+  const labels = popData.series.map((s) => String(s.year));
+  const actualData = popData.series.map((s) => (s.year <= 2021 ? s.old_age_dependency_ratio : null));
+  const projData = popData.series.map((s) => (s.year >= 2021 ? s.old_age_dependency_ratio : null));
+  const targetYear = popData.highlight ? popData.highlight.year : null;
+
+  if (state.popChart) {
+    state.popChart.destroy();
+  }
+
+  state.popChart = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels,
+      datasets: [
+        {
+          label: "실적 (2005~2021)",
+          data: actualData,
+          borderColor: "#2563eb",
+          backgroundColor: "rgba(37, 99, 235, 0.1)",
+          borderWidth: 3,
+          pointRadius: 1.5,
+          tension: 0.25,
+        },
+        {
+          label: `추계 (${popData.scenario}, 2022~2072)`,
+          data: projData,
+          borderColor: "#2563eb",
+          borderDash: [6, 5],
+          borderWidth: 3,
+          pointRadius: 1.5,
+          tension: 0.25,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        verticalHighlightLine: { targetYear },
+        tooltip: {
+          callbacks: {
+            label: (c) => `${c.dataset.label}: ${Number(c.raw).toFixed(1)}명 (청년 100명당)`,
+          },
+        },
+      },
+      scales: {
+        y: {
+          beginAtZero: true,
+          title: { display: true, text: "노년부양비 (생산연령인구 100명당 명)" },
+        },
+      },
+    },
+    plugins: [verticalLinePlugin],
+  });
+  console.log(`[CHART] 인구 그래프 렌더링 완료 (${popData.scenario}, 강조연도=${targetYear})`);
+}
+
+async function fetchPopulation() {
+  try {
+    console.log(`[POPULATION] 요청: scenario=${state.scenario}, birth_year=${state.birthYear}`);
+    const res = await fetch("/api/population", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scenario: state.scenario, birth_year: state.birthYear }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "인구 조회 오류");
+
+    state.populationData = data;
+    const target65 = state.birthYear + 65;
+    document.getElementById("target-65-year").textContent = `${target65}년`;
+    document.getElementById("pension-birth-year").value = state.birthYear;
+
+    const tick65 = document.getElementById("tick-my-65");
+    tick65.textContent = `${target65}(내 65세)`;
+    tick65.dataset.year = String(target65);
+
+    const v = data.verification;
+    document.getElementById("pop-verify-note").textContent =
+      `통계청 원자료(${data.source_file}) 검증: 파일 내 노년부양비 행과의 최대 차이 ${v.max_diff}명 (${v.max_diff_year}년, 반올림 오차 이내 일치)`;
+
+    const yearItem =
+      data.series.find((s) => s.year === state.selectedYear) ||
+      data.series[data.series.length - 1];
+    renderShoulderStage(yearItem);
+    renderPopulationChart(data);
+  } catch (err) {
+    console.error("[ERROR] 인구 데이터 조회 실패:", err);
+  }
+}
+
+/* ==========================================================================
+ * 탭 2: 국민연금 + 생활 시뮬레이션 + 생애주기 자산계획
+ * ========================================================================== */
+async function handlePensionSubmit(e) {
+  e.preventDefault();
+  const birth_year = Number(document.getElementById("pension-birth-year").value);
+  const start_age = Number(document.getElementById("start-age-input").value);
+  const monthly_salary = Number(document.getElementById("salary-input").value);
+  const retire_age = Number(document.getElementById("retire-age-input").value);
+  const wage_growth_rate = Number(document.getElementById("wage-growth-input").value) / 100;
+  const inflation_rate = Number(document.getElementById("inflation-input").value) / 100;
+
+  try {
+    console.log(`[PENSION] 요청: birth=${birth_year}, start=${start_age}, retire=${retire_age}, salary=${monthly_salary}`);
+    const res = await fetch("/api/pension", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        birth_year,
+        start_age,
+        retire_age,
+        monthly_salary,
+        wage_growth_rate,
+        inflation_rate,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "연금 계산 오류");
+
+    state.pensionData = data;
+    setDynamicCautions("result", data.cautions);
+
+    const sec = document.getElementById("pension-result-section");
+    const flip = document.getElementById("pension-flip-card");
+    sec.hidden = false;
+    flip.classList.remove("flipped");
+
+    document.getElementById("pension-status-badge").textContent = data.status_message;
+    document.getElementById("pension-present-monthly").textContent = fmtManWon(data.monthly_pension_present);
+    document.getElementById("pension-nominal-monthly").textContent =
+      `수급 시점(${data.pension_start_year}년) 명목 금액: ${fmtWon(data.monthly_pension_nominal)} (${fmtWon(data.monthly_pension_present)} / 오늘 가치)`;
+    document.getElementById("pension-contrib-period").textContent =
+      `${data.contribution_years}년 (${data.contribution_months}개월)`;
+    document.getElementById("pension-emp-contrib-present").textContent = fmtWon(data.employee_contribution_present);
+    document.getElementById("pension-start-info").textContent = `${data.pension_start_age}세 (${data.pension_start_year}년)`;
+
+    requestAnimationFrame(() => {
+      setTimeout(() => flip.classList.add("flipped"), 60);
+    });
+    console.log(`[PENSION] 완료: 월(오늘가치)=${data.monthly_pension_present}, 월(명목)=${data.monthly_pension_nominal}`);
+
+    await fetchLifeSimulation(data.monthly_pension_present, data.monthly_pension_nominal);
+  } catch (err) {
+    console.error("[ERROR] 연금 계산 실패:", err);
+    alert(err.message);
+  }
+}
+
+async function fetchLifeSimulation(monthlyPresent, monthlyNominal) {
+  try {
+    console.log(`[LIFE] 요청: monthly_present=${monthlyPresent}`);
+    const res = await fetch("/api/life", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        monthly_pension_present: monthlyPresent,
+        monthly_pension_nominal: monthlyNominal,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "생활 시뮬레이션 오류");
+
+    state.lifeData = data;
+    setDynamicCautions("life", data.cautions);
+
+    const sec = document.getElementById("life-sim-section");
+    sec.hidden = false;
+
+    const gradeCard = document.getElementById("life-grade-card");
+    gradeCard.classList.remove("tier-low", "tier-mid");
+    if (data.grade === "최소 미달") {
+      gradeCard.classList.add("tier-low");
+      document.getElementById("life-grade-icon").textContent = "🚨";
+      document.getElementById("life-grade-title").textContent = "국민연금만으로는 기본 생활비도 부족해요";
+      document.getElementById("life-grade-desc").textContent = "개인연금·저축으로 추가 노후 자산을 꼭 준비해야 합니다.";
+    } else if (data.grade === "최소 생활") {
+      gradeCard.classList.add("tier-mid");
+      document.getElementById("life-grade-icon").textContent = "🙂";
+      document.getElementById("life-grade-title").textContent = "최소 생활은 가능하지만 여유는 부족해요";
+      document.getElementById("life-grade-desc").textContent = "적정 노후 생활비까지 부족한 부분을 자산계획으로 채워보세요.";
+    } else {
+      document.getElementById("life-grade-icon").textContent = "🎉";
+      document.getElementById("life-grade-title").textContent = "적정 생활비 이상을 국민연금으로 충당해요";
+      document.getElementById("life-grade-desc").textContent = "은퇴 공백기(60~65세)와 물가·위기 대비 계획도 함께 점검해 보세요.";
+    }
+
+    document.getElementById("life-grade-badge").textContent = data.grade;
+    document.getElementById("life-min-ratio").textContent = `${data.min_living_ratio_pct}%`;
+    document.getElementById("life-adequate-shortfall").textContent =
+      data.shortfall_to_adequate > 0 ? `${fmtWon(data.shortfall_to_adequate)} 부족` : "부족 없음";
+
+    const barsEl = document.getElementById("expense-bars");
+    barsEl.innerHTML = "";
+    data.items.forEach((it) => {
+      const icon = EXPENSE_ICONS[it.key] || "📌";
+      const row = document.createElement("div");
+      row.innerHTML = `
+        <div class="expense-item-head">
+          <span>${icon} ${it.label} (비중 ${it.ratio_pct}%)</span>
+          <span>${fmtWon(it.covered_amount)} / ${fmtWon(it.target_amount)} (${it.fulfillment_pct}%)</span>
+        </div>
+        <div class="expense-track">
+          <div class="expense-fill" style="width: 0%"></div>
+        </div>
+      `;
+      barsEl.appendChild(row);
+      requestAnimationFrame(() => {
+        row.querySelector(".expense-fill").style.width = `${Math.min(100, it.fulfillment_pct)}%`;
+      });
+    });
+
+    console.log(`[LIFE] 완료: grade=${data.grade}, min_ratio=${data.min_living_ratio_pct}%`);
+  } catch (err) {
+    console.error("[ERROR] 생활 시뮬레이션 실패:", err);
+  }
+}
+
+async function fetchReturns() {
+  if (state.returnsData) return state.returnsData;
+  try {
+    console.log("[RETURNS] 자산별 수익률 및 MDD 조회");
+    const res = await fetch("/api/returns");
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "수익률 조회 오류");
+    state.returnsData = data;
+
+    const grid = document.getElementById("asset-cards-grid");
+    grid.innerHTML = "";
+    ASSET_KEYS.forEach((key) => {
+      const a = data.assets[key];
+      const m = data.mdd[key];
+      let mddText = "";
+      if (key === "deposit") {
+        mddText = "최악 0.0% (원금 손실 없음)";
+      } else if (m.mdd_pct === null) {
+        mddText = "MDD 미산출 (금리 데이터)";
+      } else {
+        const rec = m.recovery_months === "미회복" ? "미회복" : `회복 ${m.recovery_months}개월`;
+        mddText = `최악 ${m.mdd_pct}% (${rec})`;
+      }
+      const tempBadge = a.is_temp ? `<span class="badge-temp">임시값</span>` : "";
+      const card = document.createElement("div");
+      card.className = "asset-card";
+      card.innerHTML = `
+        <div class="asset-card-top">
+          <span>${a.label} ${tempBadge}</span>
+          <span>연 ${a.cagr_pct}%</span>
+        </div>
+        <div class="asset-card-mdd">${mddText}</div>
+      `;
+      grid.appendChild(card);
+    });
+    console.log("[RETURNS] 로드 완료:", data.period);
+    return data;
+  } catch (err) {
+    console.error("[ERROR] 수익률 조회 실패:", err);
+    return null;
+  }
+}
+
+function balanceWeightSliders(changedKey) {
+  const sliders = {};
+  ASSET_KEYS.forEach((k) => {
+    sliders[k] = document.getElementById(`w-${k}`);
+  });
+  const changedVal = Number(sliders[changedKey].value);
+  const remain = 100 - changedVal;
+  const others = ASSET_KEYS.filter((k) => k !== changedKey);
+  const otherSum = others.reduce((acc, k) => acc + Number(sliders[k].value), 0);
+
+  let allocated = 0;
+  others.forEach((k, idx) => {
+    let nextVal;
+    if (idx === others.length - 1) {
+      nextVal = Math.max(0, remain - allocated);
+    } else if (otherSum === 0) {
+      nextVal = Math.floor(remain / others.length);
+    } else {
+      nextVal = Math.round((Number(sliders[k].value) / otherSum) * remain);
+    }
+    sliders[k].value = nextVal;
+    allocated += nextVal;
+  });
+
+  ASSET_KEYS.forEach((k) => {
+    document.getElementById(`w-${k}-val`).textContent = `${sliders[k].value}%`;
+  });
+}
+
+function getWeightsFromUi() {
+  const weights = {};
+  ASSET_KEYS.forEach((k) => {
+    weights[k] = Number(document.getElementById(`w-${k}`).value);
+  });
+  return weights;
+}
+
+const planGapPlugin = {
+  id: "planGapHighlight",
+  beforeDatasetsDraw(chart, _args, opts) {
+    if (!opts || !opts.retireAge || !opts.pensionAge) return;
+    const { ctx, chartArea, scales } = chart;
+    const labels = chart.data.labels.map(Number);
+    const startIdx = labels.indexOf(opts.retireAge);
+    const endIdx = labels.indexOf(opts.pensionAge);
+    if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) return;
+
+    const x1 = scales.x.getPixelForValue(startIdx);
+    const x2 = scales.x.getPixelForValue(endIdx);
+    ctx.save();
+    ctx.fillStyle = "rgba(249, 115, 22, 0.12)";
+    ctx.fillRect(x1, chartArea.top, x2 - x1, chartArea.bottom - chartArea.top);
+    ctx.fillStyle = "#c2410c";
+    ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("연금 공백기", (x1 + x2) / 2, chartArea.top + 14);
+    ctx.restore();
+  },
+};
+
+function renderPlanChart(planData) {
+  const ctx = document.getElementById("plan-chart").getContext("2d");
+  const labels = planData.timeline.map((t) => String(t.age));
+  const normalSeries = planData.timeline.map((t) => t.balance_present);
+  const depAge = planData.depletion_age;
+
+  const datasets = [
+    {
+      label: "평상시 자산 (오늘 가치)",
+      data: normalSeries,
+      borderColor: "#2563eb",
+      backgroundColor: "rgba(37, 99, 235, 0.08)",
+      borderWidth: 3,
+      fill: true,
+      tension: 0.2,
+      pointRadius: planData.timeline.map((t) => (t.age === depAge ? 7 : 2)),
+      pointBackgroundColor: planData.timeline.map((t) => (t.age === depAge ? "#ef4444" : "#2563eb")),
+    },
+  ];
+
+  if (planData.crisis_enabled && planData.crisis_comparison) {
+    const crisisTimeline = planData.crisis_comparison.crisis.timeline;
+    const crisisDep = planData.crisis_comparison.crisis.depletion_age;
+    datasets.push({
+      label: "위기 시 자산 (은퇴 직후 폭락 가정)",
+      data: crisisTimeline.map((t) => t.balance_present),
+      borderColor: "#ef4444",
+      borderWidth: 3,
+      borderDash: [5, 4],
+      fill: false,
+      tension: 0.2,
+      pointRadius: crisisTimeline.map((t) => (t.age === crisisDep ? 7 : 2)),
+      pointBackgroundColor: "#ef4444",
+    });
+  }
+
+  if (state.planChart) state.planChart.destroy();
+
+  state.planChart = new Chart(ctx, {
+    type: "line",
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        planGapHighlight: {
+          retireAge: planData.retire_age,
+          pensionAge: planData.pension_start_age,
+        },
+        tooltip: {
+          callbacks: {
+            label: (c) => `${c.dataset.label}: ${fmtWon(c.raw)}`,
+          },
+        },
+      },
+      scales: {
+        x: { title: { display: true, text: "나이 (세)" } },
+        y: {
+          beginAtZero: true,
+          title: { display: true, text: "자산 잔액 (오늘 가치, 원)" },
+          ticks: {
+            callback: (val) => `${Math.round(Number(val) / 10000).toLocaleString("ko-KR")}만`,
+          },
+        },
+      },
+    },
+    plugins: [planGapPlugin],
+  });
+  console.log(`[CHART] 생애주기 차트 렌더링 완료 (crisis=${planData.crisis_enabled})`);
+}
+
+async function fetchPlan() {
+  const birthYear = Number(document.getElementById("pension-birth-year").value);
+  const current_age = Math.max(18, 2026 - birthYear);
+  const retire_age = Number(document.getElementById("retire-age-input").value);
+  document.getElementById("plan-age-summary").innerHTML =
+    `적용 나이: 현재 <strong>${current_age}세</strong> (${birthYear}년생) → 은퇴 <strong>${retire_age}세</strong> (위 입력값에서 자동 적용)`;
+  const life_expectancy = Number(document.getElementById("plan-life-exp").value);
+  const current_assets = Number(document.getElementById("plan-current-assets").value);
+  const monthly_saving = Number(document.getElementById("plan-saving-slider").value);
+  const target_monthly_living = Number(document.getElementById("plan-target-living").value);
+  const inflation_rate = Number(document.getElementById("inflation-input").value) / 100;
+  const monthly_pension_present = state.pensionData ? state.pensionData.monthly_pension_present : 0;
+  const weights = getWeightsFromUi();
+
+  try {
+    console.log(`[PLAN] 요청: age=${current_age}->${retire_age}, saving=${monthly_saving}, crisis=${state.crisisEnabled}`);
+    const res = await fetch("/api/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        current_age,
+        retire_age,
+        life_expectancy,
+        current_assets,
+        monthly_saving,
+        weights,
+        target_monthly_living,
+        monthly_pension_present,
+        inflation_rate,
+        crisis: state.crisisEnabled,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "생애주기 계획 계산 오류");
+
+    state.planData = data;
+    setDynamicCautions("plan", data.cautions);
+
+    document.getElementById("portfolio-return-pct").textContent = `연 ${data.portfolio_return_pct}%`;
+    document.getElementById("gap-period-label").textContent =
+      `은퇴 후 연금 공백(${data.gap_years}년) 동안 쓰는 돈 (오늘 가치)`;
+    document.getElementById("gap-period-spending").textContent = fmtWon(data.gap_period_spending_present);
+    document.getElementById("plan-required-saving").textContent = fmtWon(data.required_monthly_saving);
+    document.getElementById("plan-depletion-age").textContent =
+      data.depletion_age ? `${data.depletion_age}세 소진` : `${data.life_expectancy}세까지 유지`;
+
+    const crisisSummary = document.getElementById("crisis-summary");
+    if (data.crisis_enabled && data.crisis_comparison) {
+      const cc = data.crisis_comparison;
+      const normalStr = cc.normal.depletion_age ? `${cc.normal.depletion_age}세` : `${data.life_expectancy}세+`;
+      const crisisStr = cc.crisis.depletion_age ? `${cc.crisis.depletion_age}세` : `${data.life_expectancy}세+`;
+      document.getElementById("crisis-diff-text").textContent =
+        `소진 나이 ${normalStr} → ${crisisStr} (${cc.depletion_age_diff_years}년 당겨짐)`;
+      document.getElementById("crisis-loss-text").textContent =
+        `은퇴 시점 손실액: ${fmtWon(cc.retire_loss_present)} (오늘 가치)`;
+      crisisSummary.hidden = false;
+    } else {
+      crisisSummary.hidden = true;
+    }
+
+    renderPlanChart(data);
+    console.log(`[PLAN] 완료: return=${data.portfolio_return_pct}%, depletion=${data.depletion_age}`);
+  } catch (err) {
+    console.error("[ERROR] 생애주기 계획 실패:", err);
+  }
+}
+
+/* ==========================================================================
+ * 챗봇 & 하단 출처 표
+ * ========================================================================== */
+async function handleChatSubmit(e) {
+  e.preventDefault();
+  const form = e.target;
+  const tab = form.dataset.tab;
+  const input = form.querySelector("input");
+  const box = tab === "population" ? document.getElementById("chat-messages-1") : document.getElementById("chat-messages-2");
+  const question = input.value.trim();
+  if (!question) return;
+
+  const userBubble = document.createElement("div");
+  userBubble.className = "chat-bubble user";
+  userBubble.textContent = question;
+  box.appendChild(userBubble);
+  input.value = "";
+  box.scrollTop = box.scrollHeight;
+
+  const botBubble = document.createElement("div");
+  botBubble.className = "chat-bubble bot";
+  botBubble.textContent = "답변을 준비 중입니다...";
+  box.appendChild(botBubble);
+
+  try {
+    console.log(`[CHAT] 질문(${tab}): ${question}`);
+    const context =
+      tab === "population"
+        ? { population: state.populationData }
+        : { pension: state.pensionData, life: state.lifeData, plan: state.planData, returns: state.returnsData };
+
+    const res = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question, tab, context }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "챗봇 응답 오류");
+    botBubble.textContent = data.answer;
+  } catch (err) {
+    console.error("[ERROR] 챗봇 오류:", err);
+    botBubble.textContent = `안내: ${err.message}`;
+  }
+  box.scrollTop = box.scrollHeight;
+}
+
+async function fetchAssumptions() {
+  try {
+    const res = await fetch("/api/assumptions");
+    const data = await res.json();
+    const tbody = document.getElementById("assumptions-tbody");
+    tbody.innerHTML = "";
+    data.items.forEach((it) => {
+      const tr = document.createElement("tr");
+      const badge = it.is_temp
+        ? `<span class="badge-temp">임시값</span>`
+        : `<span class="badge-real">공식·원자료</span>`;
+      tr.innerHTML = `
+        <td><strong>${it.name}</strong></td>
+        <td>${it.value}</td>
+        <td>${it.unit}</td>
+        <td>${it.source}</td>
+        <td>${it.base_year}</td>
+        <td>${badge}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  } catch (err) {
+    console.error("[ERROR] 계산 기준 로드 실패:", err);
+  }
+}
+
+async function fetchCautions() {
+  try {
+    const res = await fetch("/api/cautions");
+    state.baseCautions = await res.json();
+    console.log("[INFO] 기본 주의사항 로드 완료:", Object.keys(state.baseCautions));
+  } catch (err) {
+    console.error("[ERROR] 주의사항 로드 실패:", err);
+  }
+}
+
+/* ==========================================================================
+ * 초기화
+ * ========================================================================== */
+document.addEventListener("DOMContentLoaded", async () => {
+  console.log("[PAGE] 내 노후 연금 시뮬레이터 초기화 시작");
+  initInfoPopovers();
+
+  await Promise.all([fetchCautions(), fetchAssumptions()]);
+
+  // 탭 버튼
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+  document.getElementById("go-to-tab-2-btn").addEventListener("click", () => {
+    switchTab("tab-2");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  // 탭1: 출생연도 / 시나리오 / 연도 슬라이더
+  document.getElementById("birth-year-input").addEventListener("change", (e) => {
+    const val = Number(e.target.value);
+    if (val >= 1950 && val <= 2015) {
+      state.birthYear = val;
+      fetchPopulation();
+    }
+  });
+
+  document.querySelectorAll(".scenario-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".scenario-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.scenario = btn.dataset.scenario;
+      fetchPopulation();
+    });
+  });
+
+  document.getElementById("pop-year-slider").addEventListener("input", (e) => {
+    state.selectedYear = Number(e.target.value);
+    document.getElementById("slider-year-display").textContent = `${state.selectedYear}년`;
+    if (state.populationData) {
+      const item = state.populationData.series.find((s) => s.year === state.selectedYear);
+      if (item) renderShoulderStage(item);
+    }
+  });
+
+  // 탭2: 연금 계산 폼
+  document.getElementById("pension-form").addEventListener("submit", handlePensionSubmit);
+
+  // [노후계획 세워보기 start] 버튼
+  document.getElementById("start-plan-btn").addEventListener("click", async () => {
+    const planSec = document.getElementById("plan-section");
+    planSec.hidden = false;
+    await fetchReturns();
+    await fetchPlan();
+    planSec.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  // 월 저축 슬라이더 & 입력 변경
+  document.getElementById("plan-saving-slider").addEventListener("input", (e) => {
+    document.getElementById("plan-saving-display").textContent = fmtWon(e.target.value);
+  });
+  document.getElementById("plan-saving-slider").addEventListener("change", fetchPlan);
+
+  ["plan-life-exp", "plan-current-assets", "plan-target-living"].forEach((id) => {
+    document.getElementById(id).addEventListener("change", fetchPlan);
+  });
+  document.getElementById("retire-age-input").addEventListener("change", () => {
+    if (!document.getElementById("plan-section").hidden) {
+      fetchPlan();
+    }
+  });
+
+  // 자산 비중 슬라이더 4개
+  document.querySelectorAll(".weight-slider").forEach((slider) => {
+    slider.addEventListener("input", (e) => {
+      balanceWeightSliders(e.target.dataset.asset);
+    });
+    slider.addEventListener("change", fetchPlan);
+  });
+
+  // 위기 버튼 토글
+  document.getElementById("crisis-toggle-btn").addEventListener("click", async (e) => {
+    state.crisisEnabled = !state.crisisEnabled;
+    e.currentTarget.classList.toggle("active", state.crisisEnabled);
+    e.currentTarget.textContent = state.crisisEnabled
+      ? "위기 시나리오 숨기기 (평상시만 보기)"
+      : "은퇴 직후 2008년 같은 폭락이 오면?";
+    await fetchPlan();
+  });
+
+  // 챗봇 폼
+  document.getElementById("chat-form-1").addEventListener("submit", handleChatSubmit);
+  document.getElementById("chat-form-2").addEventListener("submit", handleChatSubmit);
+
+  // 첫 화면(탭1) 초기 데이터 로드
+  await fetchPopulation();
+});
