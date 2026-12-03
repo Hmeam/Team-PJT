@@ -40,10 +40,10 @@
         <div class="inline-form">
           <label class="field-group">
             <span>출생연도</span>
-            <input type="number" id="birth-year-input" min="1950" max="2015" value="1998" />
+            <input type="number" id="birth-year-input" min="1950" max="2015" value="2005" />
           </label>
           <div class="highlight-banner" id="age-65-banner">
-            당신이 65세가 되는 해는 <strong id="target-65-year">2063년</strong>입니다.
+            당신이 65세가 되는 해는 <strong id="target-65-year">2070년</strong>입니다.
           </div>
         </div>
       </section>
@@ -84,12 +84,27 @@
             <span>연도 탐색 (2005~2072년)</span>
             <strong id="slider-year-display">2026년</strong>
           </div>
-          <input type="range" id="pop-year-slider" min="2005" max="2072" value="2026" step="1" />
-          <div class="slider-ticks" id="pop-slider-ticks">
-            <button type="button" class="tick-btn" data-year="2005">2005</button>
+          <div class="slider-track-area">
+            <div class="slider-pins" aria-hidden="true">
+              <div class="slider-pin pin-now" id="pin-now">
+                <span class="pin-label" id="pin-now-label">현재(2026)</span>
+                <span class="pin-dot"></span>
+              </div>
+              <div class="slider-pin pin-65" id="pin-my-65">
+                <span class="pin-label" id="pin-my-65-label">내 65세(2070)</span>
+                <span class="pin-dot"></span>
+              </div>
+            </div>
+            <input type="range" id="pop-year-slider" min="2005" max="2072" value="2026" step="1" />
+          </div>
+          <div class="slider-ends">
+            <span>2005</span>
+            <span>2072</span>
+          </div>
+          <div class="slider-shortcuts" id="pop-slider-ticks">
+            <span class="shortcut-label">바로가기:</span>
             <button type="button" class="tick-btn tick-now" data-year="2026">현재(2026)</button>
-            <button type="button" class="tick-btn tick-65" id="tick-my-65" data-year="2063">내 65세(2063)</button>
-            <button type="button" class="tick-btn" data-year="2072">2072</button>
+            <button type="button" class="tick-btn tick-65" id="tick-my-65" data-year="2070">내 65세(2070)</button>
           </div>
         </div>
       </section>
@@ -148,7 +163,7 @@
           <div class="form-grid">
             <label class="field-group">
               <span>출생연도 (①에서 연동)</span>
-              <input type="number" id="pension-birth-year" min="1950" max="2015" value="1998" readonly />
+              <input type="number" id="pension-birth-year" min="1950" max="2015" value="2005" readonly />
             </label>
             <label class="field-group">
               <span>취업 나이 (가입 시작)</span>
@@ -322,24 +337,47 @@
           <button type="button" class="btn-recalc" id="recalc-plan-btn">결과 다시 계산하기</button>
         </div>
 
-        <!-- 자산 카드 3개 (연평균 수익률 + 은퇴 시 자산 금액) -->
-        <div class="asset-cards-grid" id="asset-cards-grid"></div>
-
-        <!-- 내 은퇴 시 자산 합계(오늘 가치) 큰 숫자 카드 -->
-        <div class="retire-total-card" id="retire-total-card">
-          <span id="retire-total-label">내 은퇴 시 자산 합계 (오늘 가치)</span>
-          <div class="retire-total-right">
-            <strong id="retire-total-present">-원</strong>
-            <span class="delta-badge" id="retire-total-delta" hidden></span>
+        <!-- 노후 자금 방정식 가로 막대 -->
+        <div class="equation-box" id="equation-box">
+          <div class="equation-header">
+            <span>노후 필요 생활비 총액 (오늘 가치)</span>
+            <strong id="eq-needed-total">-원</strong>
+            <span class="eq-status-badge" id="eq-status-badge">-</span>
+          </div>
+          <div class="equation-bar" id="equation-bar">
+            <div class="eq-seg eq-pension" id="eq-bar-pension" style="width: 0%"></div>
+            <div class="eq-seg eq-assets" id="eq-bar-assets" style="width: 0%"></div>
+            <div class="eq-seg eq-shortfall" id="eq-bar-shortfall" style="width: 0%"></div>
+          </div>
+          <div class="equation-legend">
+            <span><i class="dot-blue"></i> 국민연금 수령 총액</span>
+            <span><i class="dot-green"></i> 내 은퇴 시 자산 합계</span>
+            <span id="eq-legend-shortfall" hidden><i class="dot-red"></i> 부족 금액</span>
           </div>
         </div>
 
-        <!-- 60~65세 공백 기간 강조 카드 + 결과 요약 -->
-        <div class="plan-summary-grid">
-          <div class="gap-highlight-card">
-            <span class="gap-label" id="gap-period-label">은퇴 후 연금 개시 전 공백 기간에 쓰는 돈</span>
-            <strong class="gap-value" id="gap-period-spending">-원</strong>
+        <!-- 결과 상단 카드 2개 나란히 배치 -->
+        <div class="equation-cards-2">
+          <div class="retire-total-card" id="retire-total-card">
+            <span id="retire-total-label">내 은퇴 시 자산 합계 (오늘 가치)</span>
+            <div class="retire-total-right">
+              <strong id="retire-total-present">-원</strong>
+              <span class="delta-badge" id="retire-total-delta" hidden></span>
+            </div>
           </div>
+
+          <div class="pension-total-card" id="pension-total-card">
+            <span>국민연금 수령 총액 (오늘 가치)</span>
+            <strong id="pension-total-present">-원</strong>
+            <small id="pension-total-sub">65세부터 수령 · 90세까지 25년</small>
+          </div>
+        </div>
+
+        <!-- 자산 카드 3개 (연평균 수익률 + 은퇴 시 자산 금액) -->
+        <div class="asset-cards-grid" id="asset-cards-grid"></div>
+
+        <!-- 60~65세 공백 기간 강조 카드 + 결과 요약 -->
+        <div class="plan-summary-grid plan-summary-grid-2">
           <div class="plan-stat-card" id="plan-required-card">
             <span>기대수명까지 유지하려면 필요한 월 저축</span>
             <strong id="plan-required-saving">-원</strong>
@@ -349,6 +387,7 @@
             <span>자산 소진 예상 나이</span>
             <strong id="plan-depletion-age">-</strong>
             <span class="delta-badge delta-neutral" id="plan-depletion-delta" hidden></span>
+            <small class="depletion-note" id="plan-depletion-note" hidden></small>
           </div>
         </div>
 
@@ -360,8 +399,14 @@
           <div class="crisis-summary" id="crisis-summary" hidden>
             <span id="crisis-diff-text">-</span>
             <span id="crisis-loss-text">-</span>
+            <span class="crisis-basis-note" id="crisis-weights-note">-</span>
             <span class="crisis-basis-note" id="crisis-basis-note">2008년 금융위기 때 주식 최대 낙폭 −54.5% 기준</span>
           </div>
+        </div>
+
+        <!-- 생애 타임라인 바 (x축 나이와 정렬) -->
+        <div class="lifecycle-timeline-wrap" id="lifecycle-timeline-wrap">
+          <div class="lifecycle-timeline-bar" id="lifecycle-timeline-bar"></div>
         </div>
 
         <!-- 나이별 자산 그래프 -->

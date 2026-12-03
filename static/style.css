@@ -532,12 +532,88 @@ body {
   cursor: pointer;
 }
 
-.slider-ticks {
+.slider-track-area {
+  position: relative;
+  padding-top: 26px;
+}
+
+.slider-pins {
+  position: relative;
+  height: 0;
+  width: calc(100% - 16px);
+  margin: 0 8px;
+}
+
+.slider-pin {
+  position: absolute;
+  top: -4px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.pin-label {
+  position: absolute;
+  bottom: 14px;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.pin-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+}
+
+.pin-now .pin-label {
+  background: var(--mint-soft);
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.pin-now .pin-dot {
+  background: #10b981;
+}
+
+.pin-65 .pin-label {
+  background: var(--accent-soft);
+  color: #c2410c;
+  border: 1px solid #fed7aa;
+}
+
+.pin-65 .pin-dot {
+  background: #f97316;
+}
+
+.slider-ends {
   display: flex;
   justify-content: space-between;
-  gap: 6px;
-  margin-top: 6px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.slider-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
   flex-wrap: wrap;
+}
+
+.shortcut-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-muted);
 }
 
 .tick-btn {
@@ -553,18 +629,18 @@ body {
 }
 
 .tick-btn:hover {
-  background: #e2e8f0;
+  filter: brightness(0.96);
   transform: translateY(-1px);
 }
 
-.slider-ticks .tick-now {
+.slider-shortcuts .tick-now {
   color: #047857;
   border-color: #a7f3d0;
   background: var(--mint-soft);
   font-weight: 800;
 }
 
-.slider-ticks .tick-65 {
+.slider-shortcuts .tick-65 {
   color: #c2410c;
   border-color: #fed7aa;
   background: var(--accent-soft);
@@ -920,23 +996,154 @@ body {
   color: var(--primary);
 }
 
-.retire-total-card {
+/* 노후 자금 방정식 막대 + 카드 2개 나란히 */
+.equation-box {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
+
+.equation-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  background: var(--primary-soft);
-  border: 1.5px solid #bfdbfe;
-  border-radius: 14px;
-  padding: 14px 18px;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
+.equation-header strong {
+  font-size: 1.15rem;
+  color: var(--text);
+}
+
+.eq-status-badge {
+  margin-left: auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.eq-status-badge.surplus {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.eq-status-badge.shortfall {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.equation-bar {
+  display: flex;
+  width: 100%;
+  height: 28px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #e5e7eb;
+}
+
+.eq-seg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: width 0.55s ease;
+}
+
+.eq-pension {
+  background: #2563eb;
+}
+
+.eq-assets {
+  background: #10b981;
+}
+
+.eq-shortfall {
+  background: #ef4444;
+}
+
+.equation-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 8px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.equation-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 4px;
+}
+
+.dot-blue { background: #2563eb; }
+.dot-green { background: #10b981; }
+.dot-red { background: #ef4444; }
+
+.equation-cards-2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
   margin-bottom: 14px;
 }
 
+.retire-total-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  background: var(--mint-soft);
+  border: 1.5px solid #a7f3d0;
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
 .retire-total-card > span {
-  font-size: 0.94rem;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #065f46;
+}
+
+.pension-total-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  background: var(--primary-soft);
+  border: 1.5px solid #bfdbfe;
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+.pension-total-card > span {
+  font-size: 0.88rem;
   font-weight: 800;
   color: #1e3a8a;
+}
+
+.pension-total-card strong {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.pension-total-card small {
+  font-size: 0.78rem;
+  color: #3b82f6;
+  font-weight: 700;
 }
 
 .retire-total-right {
@@ -1057,6 +1264,50 @@ body {
   margin-bottom: 14px;
 }
 
+.plan-summary-grid-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+/* 생애 타임라인 바 (x축과 정렬) */
+.lifecycle-timeline-wrap {
+  margin-bottom: 6px;
+  width: 100%;
+}
+
+.lifecycle-timeline-bar {
+  display: flex;
+  width: 100%;
+  height: 26px;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.tl-seg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 6px;
+}
+
+.tl-work {
+  background: #10b981;
+}
+
+.tl-wait {
+  background: #9ca3af;
+}
+
+.tl-pension {
+  background: #2563eb;
+}
+
 .gap-highlight-card {
   background: var(--accent-soft);
   border: 1.5px solid #fdba74;
@@ -1093,6 +1344,18 @@ body {
 .plan-stat-card strong {
   font-size: 1.1rem;
   color: var(--text);
+}
+
+.depletion-note {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.76rem;
+  color: #047857;
+  line-height: 1.4;
+}
+
+.depletion-note[hidden] {
+  display: none;
 }
 
 .crisis-controls {
@@ -1244,6 +1507,7 @@ body {
   }
   .stat-grid-2,
   .stat-grid-3,
+  .equation-cards-2,
   .plan-summary-grid,
   .living-benchmarks,
   .asset-cards-grid,

@@ -149,6 +149,18 @@ def _simulate_trajectory(
                 pres_map[k] = max(0, tot_pres - acc)
         return tot_pres, pres_map
 
+    def _living_breakdown(age_y: int, is_depleted: bool) -> dict:
+        if age_y < retire_age:
+            return {"monthly_living_present": 0, "monthly_pension_present": 0, "monthly_asset_withdrawal_present": 0}
+        pen_p = round(monthly_pension_present) if age_y >= config.PENSION_START_AGE else 0
+        liv_p = round(target_monthly_living)
+        wdr_p = 0 if is_depleted else max(0, liv_p - pen_p)
+        return {
+            "monthly_living_present": liv_p,
+            "monthly_pension_present": pen_p,
+            "monthly_asset_withdrawal_present": wdr_p,
+        }
+
     init_pres, init_map = _present_breakdown(balances_nominal, 1.0)
     timeline = [
         {
@@ -157,6 +169,7 @@ def _simulate_trajectory(
             "balance_present": max(0, init_pres),
             "asset_balances_present": init_map,
             "phase": _phase_for_age(current_age),
+            **_living_breakdown(current_age, depleted),
         }
     ]
 
@@ -218,6 +231,7 @@ def _simulate_trajectory(
                     "balance_present": tot_pres,
                     "asset_balances_present": pres_map,
                     "phase": _phase_for_age(age_year),
+                    **_living_breakdown(age_year, depleted),
                 }
             )
 
@@ -397,6 +411,61 @@ def plan_lifecycle(
             },
         }
 
+    # 노후 자금 방정식 (모두 오늘 가치 기준)
+    pension_years = max(0, life_expectancy - config.PENSION_START_AGE)
+    pension_total_present = round(float(monthly_pension_present) * 12 * pension_years)
+    retire_years = max(0, life_expectancy - retire_age)
+    needed_total_present = round(float(target_monthly_living) * 12 * retire_years)
+    combined_total_present = pension_total_present + retire_total_present
+    diff_present = combined_total_present - needed_total_present
+    is_surplus = diff_present >= 0
+    shortfall_present = max(0, -diff_present)
+    surplus_present = max(0, diff_present)
+
+    bar_base = max(needed_total_present, combined_total_present, 1)
+    if is_surplus:
+        # 여유 시: 파랑+초록 합계 100%로 채우고 여유 금액 배지 표시
+        eq_base = max(combined_total_present, 1)
+        pension_bar_pct = round((pension_total_present / eq_base) * 100, 1)
+        assets_bar_pct = round(100.0 - pension_bar_pct, 1)
+        shortfall_bar_pct = 0.0
+    else:
+        # 부족 시: 필요 총액(100%) 대비 파랑(연금) + 초록(자산) + 빨강(부족)
+        pension_bar_pct = round((pension_total_present / bar_base) * 100, 1)
+        assets_bar_pct = round((retire_total_present / bar_base) * 100, 1)
+        shortfall_bar_pct = round(max(0.0, 100.0 - pension_bar_pct - assets_bar_pct), 1)
+
+    retirement_equation = {
+        "pension_start_age": config.PENSION_START_AGE,
+        "life_expectancy": life_expectancy,
+        "pension_years": pension_years,
+        "retire_years": retire_years,
+        "pension_total_present": pension_total_present,
+        "assets_total_present": retire_total_present,
+        "combined_total_present": combined_total_present,
+        "needed_total_present": needed_total_present,
+        "is_surplus": is_surplus,
+        "shortfall_present": shortfall_present,
+        "surplus_present": surplus_present,
+        "pension_bar_pct": pension_bar_pct,
+        "assets_bar_pct": assets_bar_pct,
+        "shortfall_bar_pct": shortfall_bar_pct,
+    }
+
+    # 은퇴 시점 실제 자산 비중(%) (리밸런싱 없이 둔 결과)
+    at_retire_weights_pct = {}
+    if retire_total_present > 0:
+        acc_w = 0.0
+        for idx, k in enumerate(asset_keys):
+            if idx < len(asset_keys) - 1:
+                w = round((at_retire_asset_balances_present[k] / retire_total_present) * 100.0, 1)
+                at_retire_weights_pct[k] = w
+                acc_w += w
+            else:
+                at_retire_weights_pct[k] = round(max(0.0, 100.0 - acc_w), 1)
+    else:
+        at_retire_weights_pct = {k: round(norm_weights[k] * 100, 1) for k in asset_keys}
+
     result = {
         "current_age": current_age,
         "retire_age": retire_age,
@@ -404,6 +473,7 @@ def plan_lifecycle(
         "pension_start_age": config.PENSION_START_AGE,
         "portfolio_return_pct": round(portfolio_annual_return * 100, 2),
         "weights_pct": {k: round(norm_weights[k] * 100, 1) for k in asset_keys},
+        "at_retire_weights_pct": at_retire_weights_pct,
         "has_temp_returns": asset_returns_data.get("has_temp", False),
         "depletion_age": depletion_age,
         "gap_years": gap_years,
@@ -412,6 +482,7 @@ def plan_lifecycle(
         "at_retire_balance_present": retire_total_present,
         "at_retire_asset_balances_present": at_retire_asset_balances_present,
         "asset_principals_present": asset_principals_present,
+        "retirement_equation": retirement_equation,
         "final_balance_nominal": final_entry["balance_nominal"],
         "final_balance_present": final_entry["balance_present"],
         "required_monthly_saving": required_monthly_saving,

@@ -4,7 +4,7 @@
  * ========================================================================== */
 
 const state = {
-  birthYear: 1998,
+  birthYear: 2005,
   scenario: "중위",
   selectedYear: 2026,
   prevElderlyCount: 0,
@@ -399,6 +399,37 @@ function renderPopulationChart(popData) {
   console.log(`[CHART] 인구 그래프 렌더링 완료 (${popData.scenario}, 강조연도=${targetYear})`);
 }
 
+function updateSliderPins(target65) {
+  const minY = 2005;
+  const maxY = 2072;
+  const pctNow = ((2026 - minY) / (maxY - minY)) * 100;
+  const pinNow = document.getElementById("pin-now");
+  const pinNowLabel = document.getElementById("pin-now-label");
+  if (pinNow) {
+    pinNow.style.left = `${pctNow.toFixed(2)}%`;
+    if (pinNowLabel) {
+      pinNowLabel.style.transform = pctNow < 16 ? "translateX(20%)" : pctNow > 84 ? "translateX(-20%)" : "none";
+    }
+  }
+
+  const pin65 = document.getElementById("pin-my-65");
+  const pin65Label = document.getElementById("pin-my-65-label");
+  if (!pin65) return;
+
+  if (target65 < minY || target65 > maxY) {
+    pin65.hidden = true;
+    return;
+  }
+  pin65.hidden = false;
+  const pct65 = ((target65 - minY) / (maxY - minY)) * 100;
+  pin65.style.left = `${pct65.toFixed(2)}%`;
+  if (pin65Label) {
+    pin65Label.textContent = `내 65세(${target65})`;
+    pin65Label.style.transform = pct65 > 84 ? "translateX(-35%)" : pct65 < 16 ? "translateX(35%)" : "none";
+    pin65Label.style.bottom = Math.abs(pct65 - pctNow) < 14 ? "34px" : "14px";
+  }
+}
+
 async function fetchPopulation() {
   try {
     console.log(`[POPULATION] 요청: scenario=${state.scenario}, birth_year=${state.birthYear}`);
@@ -418,6 +449,7 @@ async function fetchPopulation() {
     const tick65 = document.getElementById("tick-my-65");
     tick65.textContent = `내 65세(${target65})`;
     tick65.dataset.year = String(target65);
+    updateSliderPins(target65);
 
     const v = data.verification;
     document.getElementById("pop-verify-note").textContent =
@@ -734,26 +766,86 @@ function getWeightsFromUi() {
   return weights;
 }
 
-const planGapPlugin = {
-  id: "planGapHighlight",
-  beforeDatasetsDraw(chart, _args, opts) {
-    if (!opts || !opts.retireAge || !opts.pensionAge) return;
+function renderLifecycleTimeline(planData, chart) {
+  const wrap = document.getElementById("lifecycle-timeline-wrap");
+  const bar = document.getElementById("lifecycle-timeline-bar");
+  if (!wrap || !bar) return;
+
+  if (chart && chart.chartArea) {
+    wrap.style.paddingLeft = `${chart.chartArea.left}px`;
+    wrap.style.paddingRight = `${Math.max(0, chart.width - chart.chartArea.right)}px`;
+  }
+
+  const startAge = planData.current_age;
+  const retireAge = planData.retire_age;
+  const pensionAge = planData.pension_start_age; // 65
+  const endAge = planData.life_expectancy;       // 90
+  const totalSpan = Math.max(1, endAge - startAge);
+
+  const segments = [];
+  if (retireAge > startAge) {
+    segments.push({
+      cls: "tl-work",
+      label: `일하며 저축 (${startAge}~${retireAge}세)`,
+      years: retireAge - startAge,
+    });
+  }
+  // 은퇴나이가 65세 이상이면 연금 대기 구간 표시하지 않음
+  if (retireAge < pensionAge) {
+    const waitEnd = Math.min(pensionAge, endAge);
+    if (waitEnd > retireAge) {
+      segments.push({
+        cls: "tl-wait",
+        label: `은퇴 · 연금 대기 (${retireAge}~${waitEnd}세)`,
+        years: waitEnd - retireAge,
+      });
+    }
+  }
+  const pensionStart = Math.max(retireAge, pensionAge);
+  if (endAge > pensionStart) {
+    segments.push({
+      cls: "tl-pension",
+      label: `연금 받는 중 (${pensionStart}~${endAge}세)`,
+      years: endAge - pensionStart,
+    });
+  }
+
+  bar.innerHTML = segments
+    .map((s) => `<div class="tl-seg ${s.cls}" style="width: ${(s.years / totalSpan) * 100}%" title="${s.label}">${s.label}</div>`)
+    .join("");
+}
+
+const pensionStartLinePlugin = {
+  id: "pensionStartLine",
+  afterDatasetsDraw(chart, _args, opts) {
+    if (!opts || !opts.pensionAge) return;
     const { ctx, chartArea, scales } = chart;
     const labels = chart.data.labels.map(Number);
-    const startIdx = labels.indexOf(opts.retireAge);
-    const endIdx = labels.indexOf(opts.pensionAge);
-    if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) return;
+    const idx = labels.indexOf(opts.pensionAge);
+    if (idx === -1) return;
 
-    const x1 = scales.x.getPixelForValue(startIdx);
-    const x2 = scales.x.getPixelForValue(endIdx);
+    const x = scales.x.getPixelForValue(idx);
     ctx.save();
-    ctx.fillStyle = "rgba(249, 115, 22, 0.12)";
-    ctx.fillRect(x1, chartArea.top, x2 - x1, chartArea.bottom - chartArea.top);
-    ctx.fillStyle = "#c2410c";
+    ctx.beginPath();
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = "#2563eb";
+    ctx.lineWidth = 2;
+    ctx.moveTo(x, chartArea.top);
+    ctx.lineTo(x, chartArea.bottom);
+    ctx.stroke();
+
+    const man = Math.round((opts.pensionPresent || 0) / 10000).toLocaleString("ko-KR");
+    const labelText = `연금 시작 · 월 ${man}만 원(오늘 가치)`;
+    ctx.fillStyle = "#1d4ed8";
     ctx.font = "bold 11px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("연금 공백기", (x1 + x2) / 2, chartArea.top + 14);
+    ctx.textAlign = x > chartArea.right - 140 ? "right" : "center";
+    ctx.fillText(labelText, x, chartArea.top + 14);
     ctx.restore();
+  },
+  afterRender(chart, _args, opts) {
+    if (opts && opts.planData) {
+      renderLifecycleTimeline(opts.planData, chart);
+    }
   },
 };
 
@@ -762,6 +854,7 @@ function renderPlanChart(planData) {
   const labels = planData.timeline.map((t) => String(t.age));
   const normalSeries = planData.timeline.map((t) => t.balance_present);
   const depAge = planData.depletion_age;
+  const pensionPresent = state.pensionData ? state.pensionData.monthly_pension_present : 0;
 
   const datasets = [
     {
@@ -802,13 +895,23 @@ function renderPlanChart(planData) {
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        planGapHighlight: {
-          retireAge: planData.retire_age,
+        pensionStartLine: {
           pensionAge: planData.pension_start_age,
+          pensionPresent,
+          planData,
         },
         tooltip: {
           callbacks: {
             label: (c) => `${c.dataset.label}: ${fmtWon(c.raw)}`,
+            afterBody: (items) => {
+              if (!items || !items.length) return [];
+              const idx = items[0].dataIndex;
+              const entry = planData.timeline[idx];
+              if (!entry || entry.age < planData.retire_age) return [];
+              return [
+                `생활비 ${fmtWon(entry.monthly_living_present)} = 연금 ${fmtWon(entry.monthly_pension_present)} + 내 자산 ${fmtWon(entry.monthly_asset_withdrawal_present)}`,
+              ];
+            },
           },
         },
       },
@@ -823,9 +926,39 @@ function renderPlanChart(planData) {
         },
       },
     },
-    plugins: [planGapPlugin],
+    plugins: [pensionStartLinePlugin],
   });
   console.log(`[CHART] 생애주기 차트 렌더링 완료 (crisis=${planData.crisis_enabled})`);
+}
+
+function renderRetirementEquation(eq) {
+  if (!eq) return;
+  document.getElementById("eq-needed-total").textContent = fmtEokMan(eq.needed_total_present);
+  document.getElementById("pension-total-present").textContent = fmtWon(eq.pension_total_present);
+  document.getElementById("pension-total-sub").textContent =
+    `${eq.pension_start_age}세부터 수령 · ${eq.life_expectancy}세까지 ${eq.pension_years}년`;
+
+  const badge = document.getElementById("eq-status-badge");
+  const legShort = document.getElementById("eq-legend-shortfall");
+  if (eq.is_surplus) {
+    badge.className = "eq-status-badge surplus";
+    badge.textContent = `여유 ${fmtEokMan(eq.surplus_present)}`;
+    legShort.hidden = true;
+  } else {
+    badge.className = "eq-status-badge shortfall";
+    badge.textContent = `부족 ${fmtEokMan(eq.shortfall_present)}`;
+    legShort.hidden = false;
+  }
+
+  const barPen = document.getElementById("eq-bar-pension");
+  const barAst = document.getElementById("eq-bar-assets");
+  const barShort = document.getElementById("eq-bar-shortfall");
+  barPen.style.width = `${eq.pension_bar_pct}%`;
+  barPen.textContent = eq.pension_bar_pct >= 12 ? `연금 ${eq.pension_bar_pct}%` : "";
+  barAst.style.width = `${eq.assets_bar_pct}%`;
+  barAst.textContent = eq.assets_bar_pct >= 12 ? `자산 ${eq.assets_bar_pct}%` : "";
+  barShort.style.width = `${eq.shortfall_bar_pct}%`;
+  barShort.textContent = eq.shortfall_bar_pct >= 10 ? `부족 ${fmtEokMan(eq.shortfall_present)}` : "";
 }
 
 async function fetchPlan(options = {}) {
@@ -872,13 +1005,26 @@ async function fetchPlan(options = {}) {
     document.getElementById("portfolio-return-pct").textContent = `연 ${data.portfolio_return_pct}%`;
     document.getElementById("retire-total-label").textContent =
       `내 ${data.retire_age}세 은퇴 시 자산 합계 (오늘 가치)`;
-    document.getElementById("gap-period-label").textContent =
-      `은퇴 후 연금 공백(${data.gap_years}년) 동안 쓰는 돈 (오늘 가치)`;
-    document.getElementById("gap-period-spending").textContent = fmtWon(data.gap_period_spending_present);
+    renderRetirementEquation(data.retirement_equation);
     document.getElementById("plan-depletion-age").textContent =
       data.depletion_age
         ? `${data.depletion_age}세 소진`
         : `${data.life_expectancy}세까지 유지 (잔액 ${fmtWon(data.final_balance_present)})`;
+
+    const depNoteEl = document.getElementById("plan-depletion-note");
+    if (
+      depNoteEl &&
+      data.depletion_age === null &&
+      data.retirement_equation &&
+      data.retirement_equation.is_surplus &&
+      data.final_balance_present > data.retirement_equation.surplus_present
+    ) {
+      depNoteEl.hidden = false;
+      depNoteEl.textContent =
+        `노후 자금 방정식의 여유 ${fmtWon(data.retirement_equation.surplus_present)}보다 많은 이유: 은퇴 후에도 남은 자산이 계속 불어나서`;
+    } else if (depNoteEl) {
+      depNoteEl.hidden = true;
+    }
 
     const totalEl = document.getElementById("retire-total-present");
     const totalDeltaEl = document.getElementById("retire-total-delta");
@@ -920,12 +1066,25 @@ async function fetchPlan(options = {}) {
     const crisisSummary = document.getElementById("crisis-summary");
     if (data.crisis_enabled && data.crisis_comparison) {
       const cc = data.crisis_comparison;
-      const normalStr = cc.normal.depletion_age ? `${cc.normal.depletion_age}세` : `${data.life_expectancy}세+`;
-      const crisisStr = cc.crisis.depletion_age ? `${cc.crisis.depletion_age}세` : `${data.life_expectancy}세+`;
-      document.getElementById("crisis-diff-text").textContent =
-        `소진 나이 ${normalStr} → ${crisisStr} (${cc.depletion_age_diff_years}년 당겨짐)`;
+      if (!cc.normal.depletion_age && !cc.crisis.depletion_age) {
+        const normalFinal = cc.normal.final_balance_present;
+        const crisisFinal = cc.crisis.final_balance_present;
+        const diffFinal = Math.max(0, normalFinal - crisisFinal);
+        document.getElementById("crisis-diff-text").textContent =
+          `90세 잔액 ${fmtWon(normalFinal)} → ${fmtWon(crisisFinal)} (−${fmtWon(diffFinal)})`;
+      } else {
+        const normalStr = cc.normal.depletion_age ? `${cc.normal.depletion_age}세` : `${data.life_expectancy}세+`;
+        const crisisStr = cc.crisis.depletion_age ? `${cc.crisis.depletion_age}세` : `${data.life_expectancy}세+`;
+        document.getElementById("crisis-diff-text").textContent =
+          `소진 나이 ${normalStr} → ${crisisStr} (${cc.depletion_age_diff_years}년 당겨짐)`;
+      }
       document.getElementById("crisis-loss-text").textContent =
         `은퇴 시점 손실액: ${fmtWon(cc.retire_loss_present)} (오늘 가치)`;
+
+      const w0 = data.weights_pct || {};
+      const wRet = data.at_retire_weights_pct || w0;
+      document.getElementById("crisis-weights-note").textContent =
+        `처음 비중 ${Math.round(w0.deposit)}·${Math.round(w0.bond)}·${Math.round(w0.stock)} → 은퇴 시 ${wRet.deposit}·${wRet.bond}·${wRet.stock} (리밸런싱 없이 그냥 둔 경우)`;
       crisisSummary.hidden = false;
     } else {
       crisisSummary.hidden = true;
