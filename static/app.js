@@ -42,6 +42,32 @@ function fmtManWon(num) {
   return `월 ${man.toLocaleString("ko-KR")}만 원`;
 }
 
+function fmtEokMan(num) {
+  if (num === null || num === undefined || Number.isNaN(Number(num))) return "-";
+  const abs = Math.abs(Math.round(Number(num)));
+  if (abs < 10000) return `${abs.toLocaleString("ko-KR")}원`;
+  const manTotal = Math.round(abs / 10000);
+  const eok = Math.floor(manTotal / 10000);
+  const man = manTotal % 10000;
+  if (eok > 0 && man > 0) return `${eok.toLocaleString("ko-KR")}억 ${man.toLocaleString("ko-KR")}만 원`;
+  if (eok > 0) return `${eok.toLocaleString("ko-KR")}억 원`;
+  return `${man.toLocaleString("ko-KR")}만 원`;
+}
+
+function parseMoney(val) {
+  const digits = String(val ?? "").replace(/[^\d]/g, "");
+  return digits ? Number(digits) : 0;
+}
+
+function bindMoneyInputs() {
+  document.querySelectorAll(".money-input").forEach((input) => {
+    input.addEventListener("input", (e) => {
+      const num = parseMoney(e.target.value);
+      e.target.value = e.target.value.replace(/[^\d]/g, "") === "" ? "" : num.toLocaleString("ko-KR");
+    });
+  });
+}
+
 /* ==========================================================================
  * 'i' 주의사항 팝업 (7가지 규칙 준수)
  * ========================================================================== */
@@ -238,7 +264,6 @@ function renderShoulderStage(yearItem) {
 
   document.getElementById("shoulder-year-badge").textContent = `${yearItem.year}년 (${yearItem.data_type})`;
   document.getElementById("stat-elderly-count").textContent = `${(ratio / 10).toFixed(1)}명`;
-  document.getElementById("stat-dependency-ratio").textContent = `${ratio.toFixed(1)}명`;
 
   // 무게에 따른 나무판 휘어짐 & 흔들림(최대 6도)
   const stage = document.getElementById("shoulder-stage");
@@ -391,7 +416,7 @@ async function fetchPopulation() {
     document.getElementById("pension-birth-year").value = state.birthYear;
 
     const tick65 = document.getElementById("tick-my-65");
-    tick65.textContent = `${target65}(내 65세)`;
+    tick65.textContent = `내 65세(${target65})`;
     tick65.dataset.year = String(target65);
 
     const v = data.verification;
@@ -415,7 +440,7 @@ async function handlePensionSubmit(e) {
   e.preventDefault();
   const birth_year = Number(document.getElementById("pension-birth-year").value);
   const start_age = Number(document.getElementById("start-age-input").value);
-  const monthly_salary = Number(document.getElementById("salary-input").value);
+  const monthly_salary = parseMoney(document.getElementById("salary-input").value);
   const retire_age = Number(document.getElementById("retire-age-input").value);
   const wage_growth_rate = Number(document.getElementById("wage-growth-input").value) / 100;
   const inflation_rate = Number(document.getElementById("inflation-input").value) / 100;
@@ -535,6 +560,119 @@ async function fetchLifeSimulation(monthlyPresent, monthlyNominal) {
   }
 }
 
+function animateCount(el, fromVal, toVal, durationMs = 800) {
+  const start = performance.now();
+  const diff = toVal - fromVal;
+  if (diff === 0) {
+    el.textContent = fmtWon(toVal);
+    return;
+  }
+  function step(now) {
+    const progress = Math.min(1, (now - start) / durationMs);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    el.textContent = fmtWon(fromVal + diff * eased);
+    if (progress < 1) {
+      requestAnimationFrame(step);
+    } else {
+      el.textContent = fmtWon(toVal);
+    }
+  }
+  requestAnimationFrame(step);
+}
+
+function formatDiffLabel(diffVal) {
+  const abs = Math.abs(Math.round(diffVal));
+  if (abs >= 10000) {
+    return `${Math.round(abs / 10000).toLocaleString("ko-KR")}만 원`;
+  }
+  return `${abs.toLocaleString("ko-KR")}원`;
+}
+
+function renderDeltaBadge(badgeEl, diffVal) {
+  if (!badgeEl) return;
+  if (diffVal === null || diffVal === undefined || Math.round(diffVal) === 0) {
+    badgeEl.hidden = true;
+    badgeEl.className = "delta-badge";
+    badgeEl.textContent = "";
+    return;
+  }
+  const isUp = diffVal > 0;
+  badgeEl.hidden = false;
+  badgeEl.className = `delta-badge ${isUp ? "delta-up" : "delta-down"}`;
+  badgeEl.textContent = `${isUp ? "▲" : "▼"} ${formatDiffLabel(diffVal)}`;
+}
+
+function flashCard(cardEl) {
+  if (!cardEl) return;
+  cardEl.classList.remove("card-updated");
+  void cardEl.offsetWidth;
+  cardEl.classList.add("card-updated");
+}
+
+function markPlanDirty() {
+  const bar = document.getElementById("plan-dirty-bar");
+  if (bar) bar.hidden = false;
+}
+
+function clearPlanDirty() {
+  const bar = document.getElementById("plan-dirty-bar");
+  if (bar) bar.hidden = true;
+}
+
+function renderAssetCards(returnsData, planData, prevPlanData = null, animateChange = false) {
+  if (!returnsData) return;
+  const grid = document.getElementById("asset-cards-grid");
+  grid.innerHTML = "";
+  const retireBalances = planData ? planData.at_retire_asset_balances_present || {} : {};
+  const principals = planData ? planData.asset_principals_present || {} : {};
+  const prevBalances = prevPlanData ? prevPlanData.at_retire_asset_balances_present || {} : {};
+
+  ASSET_KEYS.forEach((key) => {
+    const a = returnsData.assets[key];
+    const tempBadge = a.is_temp ? `<span class="badge-temp">임시값</span>` : "";
+    const curAmt = retireBalances[key];
+    const principalAmt = principals[key];
+    const prevAmt = prevBalances[key];
+    const shouldAnimate = animateChange && prevPlanData && curAmt !== undefined && prevAmt !== undefined;
+
+    let profitHtml = "";
+    if (curAmt !== undefined && principalAmt !== undefined && principalAmt > 0) {
+      const gain = curAmt - principalAmt;
+      const gainPct = ((gain / principalAmt) * 100).toFixed(1);
+      const isGain = gain >= 0;
+      const sign = isGain ? "+" : "-";
+      const badgeCls = isGain ? "delta-up" : "delta-down";
+      profitHtml = `
+        <div class="asset-card-mdd">원금 ${fmtEokMan(principalAmt)} → ${fmtEokMan(curAmt)}</div>
+        <span class="delta-badge ${badgeCls}">${sign}${fmtEokMan(gain)} (${sign}${Math.abs(Number(gainPct)).toFixed(1)}%)</span>
+      `;
+    } else if (curAmt !== undefined && principalAmt === 0) {
+      profitHtml = `<div class="asset-card-mdd">투입 원금 0원</div>`;
+    }
+
+    const card = document.createElement("div");
+    card.className = "asset-card";
+    card.innerHTML = `
+      <div class="asset-card-top">
+        <span>${a.label} ${tempBadge}</span>
+        <span>연평균 ${a.cagr_pct}%</span>
+      </div>
+      <div class="asset-card-mdd">내 은퇴 시 이 자산 금액 (오늘 가치)</div>
+      <div class="asset-card-amount">${curAmt !== undefined ? fmtWon(curAmt) : "-"}</div>
+      ${profitHtml}
+    `;
+    grid.appendChild(card);
+
+    if (shouldAnimate) {
+      const amtEl = card.querySelector(".asset-card-amount");
+      animateCount(amtEl, prevAmt, curAmt, 800);
+      if (Math.round(curAmt - prevAmt) !== 0) {
+        flashCard(card);
+      }
+    }
+  });
+}
+
 async function fetchReturns() {
   if (state.returnsData) return state.returnsData;
   try {
@@ -543,33 +681,7 @@ async function fetchReturns() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "수익률 조회 오류");
     state.returnsData = data;
-
-    const grid = document.getElementById("asset-cards-grid");
-    grid.innerHTML = "";
-    ASSET_KEYS.forEach((key) => {
-      const a = data.assets[key];
-      const m = data.mdd[key];
-      let mddText = "";
-      if (key === "deposit") {
-        mddText = "최악 0.0% (원금 손실 없음)";
-      } else if (m.mdd_pct === null) {
-        mddText = "MDD 미산출 (금리 데이터)";
-      } else {
-        const rec = m.recovery_months === "미회복" ? "미회복" : `회복 ${m.recovery_months}개월`;
-        mddText = `최악 ${m.mdd_pct}% (${rec})`;
-      }
-      const tempBadge = a.is_temp ? `<span class="badge-temp">임시값</span>` : "";
-      const card = document.createElement("div");
-      card.className = "asset-card";
-      card.innerHTML = `
-        <div class="asset-card-top">
-          <span>${a.label} ${tempBadge}</span>
-          <span>연 ${a.cagr_pct}%</span>
-        </div>
-        <div class="asset-card-mdd">${mddText}</div>
-      `;
-      grid.appendChild(card);
-    });
+    renderAssetCards(data, state.planData);
     console.log("[RETURNS] 로드 완료:", data.period);
     return data;
   } catch (err) {
@@ -602,8 +714,15 @@ function balanceWeightSliders(changedKey) {
     allocated += nextVal;
   });
 
+  updateWeightValueLabels();
+}
+
+function updateWeightValueLabels() {
+  const saving = Number(document.getElementById("plan-saving-slider").value) || 0;
   ASSET_KEYS.forEach((k) => {
-    document.getElementById(`w-${k}-val`).textContent = `${sliders[k].value}%`;
+    const pct = Number(document.getElementById(`w-${k}`).value) || 0;
+    const amt = Math.round((saving * pct) / 100);
+    document.getElementById(`w-${k}-val`).textContent = `${pct}% · 월 ${fmtWon(amt)}`;
   });
 }
 
@@ -709,16 +828,18 @@ function renderPlanChart(planData) {
   console.log(`[CHART] 생애주기 차트 렌더링 완료 (crisis=${planData.crisis_enabled})`);
 }
 
-async function fetchPlan() {
+async function fetchPlan(options = {}) {
+  const { animateChange = false } = options;
+  const prevPlan = state.planData;
   const birthYear = Number(document.getElementById("pension-birth-year").value);
   const current_age = Math.max(18, 2026 - birthYear);
   const retire_age = Number(document.getElementById("retire-age-input").value);
   document.getElementById("plan-age-summary").innerHTML =
-    `적용 나이: 현재 <strong>${current_age}세</strong> (${birthYear}년생) → 은퇴 <strong>${retire_age}세</strong> (위 입력값에서 자동 적용)`;
-  const life_expectancy = Number(document.getElementById("plan-life-exp").value);
-  const current_assets = Number(document.getElementById("plan-current-assets").value);
+    `적용 나이: 현재 <strong>${current_age}세</strong> (${birthYear}년생) → 은퇴 <strong>${retire_age}세</strong> · <strong>기대수명 90세 기준</strong>`;
+  const life_expectancy = 90;
+  const current_assets = parseMoney(document.getElementById("plan-current-assets").value);
   const monthly_saving = Number(document.getElementById("plan-saving-slider").value);
-  const target_monthly_living = Number(document.getElementById("plan-target-living").value);
+  const target_monthly_living = parseMoney(document.getElementById("plan-target-living").value);
   const inflation_rate = Number(document.getElementById("inflation-input").value) / 100;
   const monthly_pension_present = state.pensionData ? state.pensionData.monthly_pension_present : 0;
   const weights = getWeightsFromUi();
@@ -745,15 +866,56 @@ async function fetchPlan() {
     if (!res.ok) throw new Error(data.error || "생애주기 계획 계산 오류");
 
     state.planData = data;
+    clearPlanDirty();
     setDynamicCautions("plan", data.cautions);
 
     document.getElementById("portfolio-return-pct").textContent = `연 ${data.portfolio_return_pct}%`;
+    document.getElementById("retire-total-label").textContent =
+      `내 ${data.retire_age}세 은퇴 시 자산 합계 (오늘 가치)`;
     document.getElementById("gap-period-label").textContent =
       `은퇴 후 연금 공백(${data.gap_years}년) 동안 쓰는 돈 (오늘 가치)`;
     document.getElementById("gap-period-spending").textContent = fmtWon(data.gap_period_spending_present);
-    document.getElementById("plan-required-saving").textContent = fmtWon(data.required_monthly_saving);
     document.getElementById("plan-depletion-age").textContent =
-      data.depletion_age ? `${data.depletion_age}세 소진` : `${data.life_expectancy}세까지 유지`;
+      data.depletion_age
+        ? `${data.depletion_age}세 소진`
+        : `${data.life_expectancy}세까지 유지 (잔액 ${fmtWon(data.final_balance_present)})`;
+
+    const totalEl = document.getElementById("retire-total-present");
+    const totalDeltaEl = document.getElementById("retire-total-delta");
+    const reqEl = document.getElementById("plan-required-saving");
+    const reqDeltaEl = document.getElementById("plan-required-delta");
+    const depDeltaEl = document.getElementById("plan-depletion-delta");
+
+    const showDelta = Boolean(animateChange && prevPlan);
+    renderAssetCards(state.returnsData, data, prevPlan, showDelta);
+
+    if (showDelta) {
+      const totalDiff = data.at_retire_balance_present - prevPlan.at_retire_balance_present;
+      animateCount(totalEl, prevPlan.at_retire_balance_present, data.at_retire_balance_present, 800);
+      renderDeltaBadge(totalDeltaEl, totalDiff);
+      if (Math.round(totalDiff) !== 0) flashCard(document.getElementById("retire-total-card"));
+
+      const reqDiff = data.required_monthly_saving - prevPlan.required_monthly_saving;
+      animateCount(reqEl, prevPlan.required_monthly_saving, data.required_monthly_saving, 800);
+      renderDeltaBadge(reqDeltaEl, reqDiff);
+      if (Math.round(reqDiff) !== 0) flashCard(document.getElementById("plan-required-card"));
+
+      if (prevPlan.depletion_age !== data.depletion_age) {
+        const oldDep = prevPlan.depletion_age ? `${prevPlan.depletion_age}세` : `${prevPlan.life_expectancy}세 유지`;
+        const newDep = data.depletion_age ? `${data.depletion_age}세` : `${data.life_expectancy}세 유지`;
+        depDeltaEl.hidden = false;
+        depDeltaEl.textContent = `소진 나이 ${oldDep} → ${newDep}`;
+        flashCard(document.getElementById("plan-depletion-card"));
+      } else {
+        depDeltaEl.hidden = true;
+      }
+    } else {
+      totalEl.textContent = fmtWon(data.at_retire_balance_present);
+      totalDeltaEl.hidden = true;
+      reqEl.textContent = fmtWon(data.required_monthly_saving);
+      reqDeltaEl.hidden = true;
+      depDeltaEl.hidden = true;
+    }
 
     const crisisSummary = document.getElementById("crisis-summary");
     if (data.crisis_enabled && data.crisis_comparison) {
@@ -864,6 +1026,7 @@ async function fetchCautions() {
 document.addEventListener("DOMContentLoaded", async () => {
   console.log("[PAGE] 내 노후 연금 시뮬레이터 초기화 시작");
   initInfoPopovers();
+  bindMoneyInputs();
 
   await Promise.all([fetchCautions(), fetchAssumptions()]);
 
@@ -876,7 +1039,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   });
 
-  // 탭1: 출생연도 / 시나리오 / 연도 슬라이더
+  // 탭1: 출생연도 / 연도 슬라이더
   document.getElementById("birth-year-input").addEventListener("change", (e) => {
     const val = Number(e.target.value);
     if (val >= 1950 && val <= 2015) {
@@ -885,57 +1048,94 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
-  document.querySelectorAll(".scenario-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".scenario-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      state.scenario = btn.dataset.scenario;
-      fetchPopulation();
-    });
-  });
-
-  document.getElementById("pop-year-slider").addEventListener("input", (e) => {
-    state.selectedYear = Number(e.target.value);
-    document.getElementById("slider-year-display").textContent = `${state.selectedYear}년`;
+  function applySliderYear(yr) {
+    state.selectedYear = yr;
+    document.getElementById("pop-year-slider").value = yr;
+    document.getElementById("slider-year-display").textContent = `${yr}년`;
     if (state.populationData) {
-      const item = state.populationData.series.find((s) => s.year === state.selectedYear);
+      const item = state.populationData.series.find((s) => s.year === yr);
       if (item) renderShoulderStage(item);
     }
+  }
+
+  let sliderAnimId = null;
+  function animateSliderToYear(targetYear) {
+    if (sliderAnimId) cancelAnimationFrame(sliderAnimId);
+    const clamped = Math.max(2005, Math.min(2072, Number(targetYear)));
+    const startYear = state.selectedYear;
+    if (startYear === clamped) {
+      applySliderYear(clamped);
+      return;
+    }
+    const startTime = performance.now();
+    const duration = 420;
+    function step(now) {
+      const progress = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const currentYr = Math.round(startYear + (clamped - startYear) * eased);
+      if (currentYr !== state.selectedYear) {
+        applySliderYear(currentYr);
+      }
+      if (progress < 1) {
+        sliderAnimId = requestAnimationFrame(step);
+      } else {
+        applySliderYear(clamped);
+        sliderAnimId = null;
+      }
+    }
+    sliderAnimId = requestAnimationFrame(step);
+  }
+
+  document.getElementById("pop-year-slider").addEventListener("input", (e) => {
+    if (sliderAnimId) cancelAnimationFrame(sliderAnimId);
+    applySliderYear(Number(e.target.value));
+  });
+
+  document.querySelectorAll("#pop-slider-ticks .tick-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      animateSliderToYear(Number(btn.dataset.year));
+    });
   });
 
   // 탭2: 연금 계산 폼
   document.getElementById("pension-form").addEventListener("submit", handlePensionSubmit);
 
-  // [노후계획 세워보기 start] 버튼
+  // [노후계획 세워보기 start] 버튼 (처음 계산: 변화량 배지 없음)
   document.getElementById("start-plan-btn").addEventListener("click", async () => {
     const planSec = document.getElementById("plan-section");
     planSec.hidden = false;
     await fetchReturns();
-    await fetchPlan();
+    await fetchPlan({ animateChange: false });
     planSec.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
-  // 월 저축 슬라이더 & 입력 변경
+  // 월 저축 슬라이더 & 입력 변경 -> 바로 바꾸지 않고 '결과 다시 계산하기' 버튼 표시
   document.getElementById("plan-saving-slider").addEventListener("input", (e) => {
     document.getElementById("plan-saving-display").textContent = fmtWon(e.target.value);
+    updateWeightValueLabels();
+    if (!document.getElementById("plan-section").hidden) markPlanDirty();
   });
-  document.getElementById("plan-saving-slider").addEventListener("change", fetchPlan);
 
-  ["plan-life-exp", "plan-current-assets", "plan-target-living"].forEach((id) => {
-    document.getElementById(id).addEventListener("change", fetchPlan);
+  ["plan-current-assets", "plan-target-living"].forEach((id) => {
+    document.getElementById(id).addEventListener("input", () => {
+      if (!document.getElementById("plan-section").hidden) markPlanDirty();
+    });
   });
   document.getElementById("retire-age-input").addEventListener("change", () => {
-    if (!document.getElementById("plan-section").hidden) {
-      fetchPlan();
-    }
+    if (!document.getElementById("plan-section").hidden) markPlanDirty();
   });
 
-  // 자산 비중 슬라이더 4개
+  // 자산 비중 슬라이더 3개 -> 비중 숫자만 즉시 갱신 + 재계산 버튼 표시
   document.querySelectorAll(".weight-slider").forEach((slider) => {
     slider.addEventListener("input", (e) => {
       balanceWeightSliders(e.target.dataset.asset);
+      if (!document.getElementById("plan-section").hidden) markPlanDirty();
     });
-    slider.addEventListener("change", fetchPlan);
+  });
+
+  // [결과 다시 계산하기] 버튼 -> /api/plan 재호출 + 카운트/변화량 배지/테두리 강조
+  document.getElementById("recalc-plan-btn").addEventListener("click", async () => {
+    await fetchPlan({ animateChange: true });
   });
 
   // 위기 버튼 토글

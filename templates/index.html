@@ -55,23 +55,13 @@
           <button type="button" class="info-btn" data-caution-key="population" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
         </div>
 
-        <!-- 시나리오 선택 버튼 3개 -->
-        <div class="scenario-bar" role="group" aria-label="인구 추계 시나리오">
-          <button type="button" class="scenario-btn" data-scenario="고위">고위 추계 (낙관)</button>
-          <button type="button" class="scenario-btn active" data-scenario="중위">중위 추계 (기본)</button>
-          <button type="button" class="scenario-btn" data-scenario="저위">저위 추계 (비관)</button>
-        </div>
-
-        <!-- 요약 카드 2개 -->
-        <div class="stat-grid-2">
+        <!-- 요약 카드 1개 (중위 추계 기준) -->
+        <div class="stat-single">
           <div class="stat-box">
-            <span class="stat-label">청년 10명당 어르신</span>
+            <span class="stat-label">청년 10명당 노년부양비</span>
             <strong class="stat-value" id="stat-elderly-count">-명</strong>
           </div>
-          <div class="stat-box">
-            <span class="stat-label">노년부양비 (청년 100명당)</span>
-            <strong class="stat-value" id="stat-dependency-ratio">-명</strong>
-          </div>
+          <p class="verify-note" style="text-align: center; margin-top: 6px;">통계청 장래인구추계 중위 추계 기준</p>
         </div>
 
         <!-- 청년 10명 + 나무판 + 노인 캐릭터 무대 -->
@@ -96,10 +86,10 @@
           </div>
           <input type="range" id="pop-year-slider" min="2005" max="2072" value="2026" step="1" />
           <div class="slider-ticks" id="pop-slider-ticks">
-            <span class="tick" data-year="2005">2005</span>
-            <span class="tick tick-now" data-year="2026">2026(현재)</span>
-            <span class="tick tick-65" id="tick-my-65" data-year="2063">2063(내 65세)</span>
-            <span class="tick" data-year="2072">2072</span>
+            <button type="button" class="tick-btn" data-year="2005">2005</button>
+            <button type="button" class="tick-btn tick-now" data-year="2026">현재(2026)</button>
+            <button type="button" class="tick-btn tick-65" id="tick-my-65" data-year="2063">내 65세(2063)</button>
+            <button type="button" class="tick-btn" data-year="2072">2072</button>
           </div>
         </div>
       </section>
@@ -166,7 +156,7 @@
             </label>
             <label class="field-group">
               <span>세전 월급 (원)</span>
-              <input type="number" id="salary-input" min="0" step="10000" value="3500000" required />
+              <input type="text" inputmode="numeric" class="money-input" id="salary-input" value="3,500,000" required />
             </label>
             <label class="field-group">
               <span>은퇴 나이</span>
@@ -177,7 +167,7 @@
           <!-- 고급 설정 (기본 펼침) -->
           <div class="advanced-details">
             <div class="advanced-header">
-              <span>고급 설정 (임금·물가상승률 가정)</span>
+              <span>임금·물가상승률 가정</span>
               <button type="button" class="info-btn" data-caution-key="assumptions" aria-label="주의사항 보기" aria-expanded="false">i<span class="info-dot" hidden></span></button>
             </div>
             <div class="form-grid advanced-grid">
@@ -278,21 +268,17 @@
         </div>
 
         <div class="highlight-banner" id="plan-age-summary" style="margin-bottom: 14px;">
-          적용 나이: 현재 <strong>-세</strong> → 은퇴 <strong>-세</strong> (위 입력값에서 자동 적용)
+          적용 나이: 현재 <strong>-세</strong> → 은퇴 <strong>-세</strong> · <strong>기대수명 90세 기준</strong>
         </div>
 
         <div class="form-grid">
           <label class="field-group">
-            <span>기대수명 (세)</span>
-            <input type="number" id="plan-life-exp" min="70" max="110" value="90" />
-          </label>
-          <label class="field-group">
             <span>현재 모아둔 자산 (원)</span>
-            <input type="number" id="plan-current-assets" min="0" step="1000000" value="10000000" />
+            <input type="text" inputmode="numeric" class="money-input" id="plan-current-assets" value="10,000,000" />
           </label>
           <label class="field-group">
             <span>목표 노후 월 생활비 (오늘 가치, 원)</span>
-            <input type="number" id="plan-target-living" min="500000" step="50000" value="1976000" />
+            <input type="text" inputmode="numeric" class="money-input" id="plan-target-living" value="1,976,000" />
           </label>
         </div>
 
@@ -315,23 +301,38 @@
             <div class="weight-row">
               <label for="w-deposit">예금</label>
               <input type="range" id="w-deposit" class="weight-slider" data-asset="deposit" min="0" max="100" value="40" />
-              <span class="weight-val" id="w-deposit-val">40%</span>
+              <span class="weight-val" id="w-deposit-val">40% · 월 120,000원</span>
             </div>
             <div class="weight-row">
               <label for="w-bond">채권</label>
               <input type="range" id="w-bond" class="weight-slider" data-asset="bond" min="0" max="100" value="20" />
-              <span class="weight-val" id="w-bond-val">20%</span>
+              <span class="weight-val" id="w-bond-val">20% · 월 60,000원</span>
             </div>
             <div class="weight-row">
               <label for="w-stock">주식</label>
               <input type="range" id="w-stock" class="weight-slider" data-asset="stock" min="0" max="100" value="40" />
-              <span class="weight-val" id="w-stock-val">40%</span>
+              <span class="weight-val" id="w-stock-val">40% · 월 120,000원</span>
             </div>
           </div>
         </div>
 
-        <!-- 자산 카드 3개 (수익률 + MDD) -->
+        <!-- 조건 변경 안내 + 재계산 버튼 -->
+        <div class="plan-dirty-bar" id="plan-dirty-bar" hidden>
+          <span class="dirty-msg">조건이 바뀌었어요! 새 조건으로 결과를 확인해 보세요.</span>
+          <button type="button" class="btn-recalc" id="recalc-plan-btn">결과 다시 계산하기</button>
+        </div>
+
+        <!-- 자산 카드 3개 (연평균 수익률 + 은퇴 시 자산 금액) -->
         <div class="asset-cards-grid" id="asset-cards-grid"></div>
+
+        <!-- 내 은퇴 시 자산 합계(오늘 가치) 큰 숫자 카드 -->
+        <div class="retire-total-card" id="retire-total-card">
+          <span id="retire-total-label">내 은퇴 시 자산 합계 (오늘 가치)</span>
+          <div class="retire-total-right">
+            <strong id="retire-total-present">-원</strong>
+            <span class="delta-badge" id="retire-total-delta" hidden></span>
+          </div>
+        </div>
 
         <!-- 60~65세 공백 기간 강조 카드 + 결과 요약 -->
         <div class="plan-summary-grid">
@@ -339,13 +340,15 @@
             <span class="gap-label" id="gap-period-label">은퇴 후 연금 개시 전 공백 기간에 쓰는 돈</span>
             <strong class="gap-value" id="gap-period-spending">-원</strong>
           </div>
-          <div class="plan-stat-card">
+          <div class="plan-stat-card" id="plan-required-card">
             <span>기대수명까지 유지하려면 필요한 월 저축</span>
             <strong id="plan-required-saving">-원</strong>
+            <span class="delta-badge" id="plan-required-delta" hidden></span>
           </div>
-          <div class="plan-stat-card">
+          <div class="plan-stat-card" id="plan-depletion-card">
             <span>자산 소진 예상 나이</span>
             <strong id="plan-depletion-age">-</strong>
+            <span class="delta-badge delta-neutral" id="plan-depletion-delta" hidden></span>
           </div>
         </div>
 
@@ -357,6 +360,7 @@
           <div class="crisis-summary" id="crisis-summary" hidden>
             <span id="crisis-diff-text">-</span>
             <span id="crisis-loss-text">-</span>
+            <span class="crisis-basis-note" id="crisis-basis-note">2008년 금융위기 때 주식 최대 낙폭 −54.5% 기준</span>
           </div>
         </div>
 
