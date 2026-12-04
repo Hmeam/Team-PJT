@@ -3,6 +3,7 @@ import logging
 import os
 import re
 import time
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
@@ -34,23 +35,66 @@ app = Flask(
 class VercelPathMiddleware:
     """Vercel Serverless rewrite 환경에서 원래 요청 경로(PATH_INFO)를 복원하는 WSGI 미들웨어."""
 
+    _PATH_KEYS = (
+        "PATH_INFO",
+        "RAW_URI",
+        "REQUEST_URI",
+        "QUERY_STRING",
+        "SCRIPT_NAME",
+        "HTTP_X_FORWARDED_URI",
+        "HTTP_X_MATCHED_PATH",
+        "HTTP_X_REWRITE_URL",
+        "HTTP_X_ORIGINAL_URL",
+        "HTTP_X_VERCEL_FORWARDED_URL",
+    )
+
     def __init__(self, wsgi_app):
         self.wsgi_app = wsgi_app
 
+    @classmethod
+    def _collect_raw_debug(cls, environ: dict) -> dict:
+        raw_debug = {}
+        for key in cls._PATH_KEYS:
+            if key in environ:
+                raw_debug[key] = environ.get(key)
+        for key, val in environ.items():
+            if key.startswith("HTTP_X_VERCEL_") and not any(
+                blk in key for blk in ("COOKIE", "AUTH", "TOKEN", "SECRET", "KEY")
+            ):
+                raw_debug[key] = val
+        return raw_debug
+
     def __call__(self, environ, start_response):
-        for header in ("HTTP_X_FORWARDED_URI", "HTTP_X_MATCHED_PATH", "REQUEST_URI"):
+        environ["app.raw_path_debug"] = self._collect_raw_debug(environ)
+        for header in (
+            "HTTP_X_FORWARDED_URI",
+            "HTTP_X_MATCHED_PATH",
+            "HTTP_X_REWRITE_URL",
+            "HTTP_X_ORIGINAL_URL",
+            "RAW_URI",
+            "REQUEST_URI",
+            "HTTP_X_VERCEL_FORWARDED_URL",
+        ):
             raw = environ.get(header)
             if raw:
-                clean_path = raw.split("?")[0]
-                if clean_path and clean_path not in ("/api/index.py", "/api/index"):
-                    environ["PATH_INFO"] = clean_path
+                parsed = urlsplit(raw).path if "://" in raw else raw.split("?")[0]
+                if parsed and parsed not in ("/api/index.py", "/api/index"):
+                    environ["PATH_INFO"] = parsed
                     break
-        if environ.get("PATH_INFO") in ("/api/index.py", "/api/index"):
-            environ["PATH_INFO"] = "/"
         return self.wsgi_app(environ, start_response)
 
 
 app.wsgi_app = VercelPathMiddleware(app.wsgi_app)
+
+
+@app.route("/__debug_path", methods=["GET"])
+def debug_path():
+    """미들웨어 적용 전 environ의 경로 관련 키와 Flask가 받은 경로를 반환한다."""
+    return jsonify({
+        "raw": request.environ.get("app.raw_path_debug", {}),
+        "flask_path": request.path,
+        "full_path": request.full_path,
+    })
 
 
 @app.errorhandler(404)
