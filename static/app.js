@@ -428,7 +428,7 @@ const depletionDividerPlugin = {
 
         ctx.save();
         ctx.beginPath();
-        ctx.setLineDash([]);
+        ctx.setLineDash([2, 3]);
         ctx.strokeStyle = "#191F28";
         ctx.lineWidth = 2;
         ctx.moveTo(myX, chartArea.top);

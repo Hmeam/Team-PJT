@@ -1038,9 +1038,13 @@ button {
 .chart-legend-note i.dot-outline {
   width: 2.5px;
   height: 14px;
-  background: var(--text-strong);
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--text-strong) 0 2px,
+    transparent 2px 5px
+  );
   border: none;
-  border-radius: 1px;
+  border-radius: 0;
 }
 
 .paygo-2070-note {

@@ -629,7 +629,7 @@ def plan_lifecycle(
                 "before_present": bond_before,
                 "after_present": bond_before,
                 "change_present": 0,
-                "change_text": "0원 (낙폭 계산 불가)",
+                "change_text": "0원",
             },
             {
                 "key": "stock",
