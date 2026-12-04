@@ -110,7 +110,7 @@ def index():
 def health_check():
     """서버 상태와 Gemini API Key 설정 여부만 반환한다 (키 값 노출 금지)."""
     api_key_configured = bool(os.getenv("GEMINI_API_KEY", "").strip())
-    gemini_model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+    gemini_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
     logger.info("[REQUEST] GET /health | api_key_configured=%s", api_key_configured)
     return jsonify(
         {
@@ -892,6 +892,8 @@ def _has_scenario_change_signal(question: str) -> bool:
 @app.route("/api/chat", methods=["POST"])
 def api_chat():
     """Gemini Function Calling으로 Python 계산 도구를 호출해 설명·상담 답변을 생성한다."""
+    executed_tools: list[dict] = []
+    chat_stage = "요청 준비"
     try:
         data = request.get_json(silent=True) or {}
         question = str(data.get("question", "")).strip()
@@ -908,7 +910,7 @@ def api_chat():
         if not api_key:
             return jsonify({"error": "GEMINI_API_KEY가 설정되어 있지 않습니다."}), 503
 
-        gemini_model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+        gemini_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
         bot_cfg = config.CHAT_BOTS[tab]
         compact_ctx = _compact_chat_context(tab, raw_context)
 
@@ -946,7 +948,7 @@ def api_chat():
 
         def _gen_with_retry(cfg_override=None):
             use_cfg = cfg_override or gen_cfg
-            for attempt in range(3):
+            for attempt in range(2):
                 try:
                     return client.models.generate_content(
                         model=gemini_model,
@@ -954,14 +956,24 @@ def api_chat():
                         config=use_cfg,
                     )
                 except Exception as api_exc:
-                    if "503" in str(api_exc) and attempt < 2:
-                        time.sleep(1.5 * (attempt + 1))
+                    err_str = str(api_exc)
+                    err_code = getattr(api_exc, "code", None)
+                    is_transient = err_code in (500, 502, 503, 504) or any(
+                        code in err_str for code in ("503", "UNAVAILABLE", "502", "504")
+                    )
+                    if is_transient and attempt == 0:
+                        logger.warning(
+                            "[AI-RETRY] 일시 오류로 1회 재시도 | stage=%s, type=%s",
+                            chat_stage,
+                            type(api_exc).__name__,
+                        )
+                        time.sleep(1.5)
                         continue
                     raise
 
+        chat_stage = "초기 모델 호출 (도구 0회)"
         response = _gen_with_retry()
 
-        executed_tools: list[dict] = []
         tool_results_log: list[dict] = []
         max_calls = int(bot_cfg.get("max_tool_calls", 3))
 
@@ -1008,10 +1020,12 @@ def api_chat():
                 break
 
             contents.append(cand.content)
+            chat_stage = f"{len(executed_tools) + 1}번째 도구 실행 중"
             resp_parts = _execute_fc_list(fn_calls)
             if not resp_parts:
                 break
             contents.append(types.Content(role="user", parts=resp_parts))
+            chat_stage = f"도구 {len(executed_tools)}회 실행 후 모델 호출"
             response = _gen_with_retry()
 
         answer = (response.text or "").strip()
@@ -1037,6 +1051,7 @@ def api_chat():
                         function_calling_config=types.FunctionCallingConfig(mode="ANY")
                     ),
                 )
+                chat_stage = "도구 미호출 재시도(mode=ANY)"
                 response = _gen_with_retry(forced_cfg)
                 for _ in range(max_calls):
                     cand = response.candidates[0] if getattr(response, "candidates", None) else None
@@ -1045,10 +1060,12 @@ def api_chat():
                     if not fn_calls or len(executed_tools) >= max_calls:
                         break
                     contents.append(cand.content)
+                    chat_stage = f"재시도 중 {len(executed_tools) + 1}번째 도구 실행"
                     resp_parts = _execute_fc_list(fn_calls)
                     if not resp_parts:
                         break
                     contents.append(types.Content(role="user", parts=resp_parts))
+                    chat_stage = f"재시도 도구 {len(executed_tools)}회 실행 후 모델 호출"
                     response = _gen_with_retry()
                 answer = (response.text or "").strip()
 
@@ -1072,6 +1089,7 @@ def api_chat():
                         ],
                     )
                 )
+                chat_stage = "숫자 검증 재생성 호출"
                 regen_resp = _gen_with_retry()
                 regen_ans = (regen_resp.text or "").strip()
                 if regen_ans:
@@ -1099,7 +1117,17 @@ def api_chat():
             "tool_results": tool_results_log,
         })
     except Exception as exc:
-        logger.exception("[ERROR] POST /api/chat 처리 중 오류: %s", exc)
+        err_code = getattr(exc, "code", None)
+        err_str = str(exc)
+        logger.exception(
+            "[ERROR] POST /api/chat 처리 중 오류 | type=%s, stage=%s, tool_calls=%d, msg=%s",
+            type(exc).__name__,
+            chat_stage,
+            len(executed_tools),
+            err_str,
+        )
+        if err_code == 429 or "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
+            return jsonify({"error": "AI 사용량이 많아 잠시 후 다시 시도해 주세요"}), 429
         return jsonify({"error": "AI 답변 생성 중 오류가 발생했습니다."}), 500
 
 
