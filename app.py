@@ -24,7 +24,39 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-app = Flask(__name__)
+app = Flask(
+    __name__,
+    template_folder=os.path.join(config.BASE_DIR, "templates"),
+    static_folder=os.path.join(config.BASE_DIR, "static"),
+)
+
+
+class VercelPathMiddleware:
+    """Vercel Serverless rewrite 환경에서 원래 요청 경로(PATH_INFO)를 복원하는 WSGI 미들웨어."""
+
+    def __init__(self, wsgi_app):
+        self.wsgi_app = wsgi_app
+
+    def __call__(self, environ, start_response):
+        for header in ("HTTP_X_FORWARDED_URI", "HTTP_X_MATCHED_PATH", "REQUEST_URI"):
+            raw = environ.get(header)
+            if raw:
+                clean_path = raw.split("?")[0]
+                if clean_path and clean_path not in ("/api/index.py", "/api/index"):
+                    environ["PATH_INFO"] = clean_path
+                    break
+        if environ.get("PATH_INFO") in ("/api/index.py", "/api/index"):
+            environ["PATH_INFO"] = "/"
+        return self.wsgi_app(environ, start_response)
+
+
+app.wsgi_app = VercelPathMiddleware(app.wsgi_app)
+
+
+@app.errorhandler(404)
+def handle_404(_err):
+    """404 발생 시 실제 Flask가 받은 요청 경로를 함께 반환한다."""
+    return jsonify({"error": "not found", "path": request.path}), 404
 
 
 def _warmup_data_caches() -> None:
