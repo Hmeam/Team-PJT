@@ -79,8 +79,8 @@ app.wsgi_app = VercelPathMiddleware(app.wsgi_app)
 
 @app.errorhandler(404)
 def handle_404(_err):
-    """404 발생 시 실제 Flask가 받은 요청 경로를 함께 반환한다."""
-    return jsonify({"error": "not found", "path": request.path}), 404
+    """404 응답을 JSON으로 반환한다."""
+    return jsonify({"error": "not found"}), 404
 
 
 def _warmup_data_caches() -> None:
