@@ -17,3 +17,4 @@
 - **주식(KOSPI)**: `data/kospi.csv` 원자료 파일을 우선 읽고, 파일이 없을 때만 `FinanceDataReader`로 조회하며 둘 다 실패하면 `config.TEMP_ASSET_RETURNS['stock']` 임시값을 사용합니다.
 - **참고 원자료 PDF (`data/reference/`)**: 보건복지부 보도자료 및 「연금개혁 Q&A」 원본 PDF(`mohw_pension_reform_qa.pdf` 등)는 코드에서 파싱하지 않고 출처 증빙용으로만 보관합니다.
 - **원자료 파일 보존**: `data/` 폴더 내 모든 원자료 파일은 수정하지 않고 코드에서 읽기 전용으로 전처리합니다.
+- **장래인구추계 검증 메모**: `population_projection(2005_2072).xlsx`에서 `65세 이상 / 15-64세 × 100`으로 직접 계산한 노년부양비와 파일 내 `노년부양비` 행의 최대 차이는 반올림 오차 이내로 일치합니다(`population_calc.py`의 `verification` 필드로 산출).

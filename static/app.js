@@ -356,32 +356,117 @@ const verticalLinePlugin = {
 const depletionDividerPlugin = {
   id: "depletionDivider",
   afterDatasetsDraw(chart, _args, opts) {
-    if (!opts || !opts.afterIndex) return;
+    if (!opts) return;
     const { ctx, chartArea, scales } = chart;
-    const idxLeft = opts.afterIndex - 1;
-    const idxRight = opts.afterIndex;
-    const x1 = scales.x.getPixelForValue(idxLeft);
-    const x2 = scales.x.getPixelForValue(idxRight);
-    const x = (x1 + x2) / 2;
 
-    ctx.save();
-    ctx.beginPath();
-    ctx.setLineDash([6, 4]);
-    ctx.strokeStyle = "#dc2626";
-    ctx.lineWidth = 2;
-    ctx.moveTo(x, chartArea.top);
-    ctx.lineTo(x, chartArea.bottom);
-    ctx.stroke();
+    let depLeft = Infinity;
+    let depRight = -Infinity;
 
-    ctx.fillStyle = "#b91c1c";
-    ctx.font = "bold 11px sans-serif";
-    ctx.textAlign = x > chartArea.right - 130 ? "right" : "center";
-    ctx.fillText(
-      `${opts.depletionYear}년 기금 소진 예상 (기금수익률 ${opts.fundReturnPct}% 가정)`,
-      x,
-      chartArea.top + 14
-    );
-    ctx.restore();
+    if (opts.afterIndex) {
+      const idxLeft = opts.afterIndex - 1;
+      const idxRight = opts.afterIndex;
+      const x1 = scales.x.getPixelForValue(idxLeft);
+      const x2 = scales.x.getPixelForValue(idxRight);
+      const depX = (x1 + x2) / 2;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = "#dc2626";
+      ctx.lineWidth = 2;
+      ctx.moveTo(depX, chartArea.top);
+      ctx.lineTo(depX, chartArea.bottom);
+      ctx.stroke();
+
+      const depText = `${opts.depletionYear}년 기금 소진 예상 (기금수익률 ${opts.fundReturnPct}% 가정)`;
+      ctx.fillStyle = "#b91c1c";
+      ctx.font = "bold 11px sans-serif";
+      const depAlign = depX > chartArea.right - 130 ? "right" : "center";
+      ctx.textAlign = depAlign;
+      const depW = ctx.measureText(depText).width;
+      depLeft = depAlign === "right" ? depX - depW : depX - depW / 2;
+      depRight = depAlign === "right" ? depX : depX + depW / 2;
+      ctx.fillText(depText, depX, chartArea.top + 14);
+      ctx.restore();
+    }
+
+    const years = Array.isArray(opts.years) ? opts.years : [];
+    const targetYear = Number(opts.my65Year);
+    if (years.length > 0 && Number.isFinite(targetYear)) {
+      const minY = years[0];
+      const maxY = years[years.length - 1];
+      let myX = null;
+      let outOfRange = false;
+
+      if (targetYear < minY) {
+        myX = chartArea.left;
+        outOfRange = true;
+      } else if (targetYear > maxY) {
+        myX = chartArea.right;
+        outOfRange = true;
+      } else {
+        const exactIdx = years.indexOf(targetYear);
+        if (exactIdx !== -1) {
+          myX = scales.x.getPixelForValue(exactIdx);
+        } else {
+          for (let i = 0; i < years.length - 1; i += 1) {
+            if (years[i] < targetYear && targetYear < years[i + 1]) {
+              const ratio = (targetYear - years[i]) / (years[i + 1] - years[i]);
+              const xA = scales.x.getPixelForValue(i);
+              const xB = scales.x.getPixelForValue(i + 1);
+              myX = xA + ratio * (xB - xA);
+              break;
+            }
+          }
+        }
+      }
+
+      if (myX !== null) {
+        const myLabel = outOfRange
+          ? `내 65세(${targetYear}년) (그래프 범위 밖)`
+          : `내 65세(${targetYear}년)`;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = "#191F28";
+        ctx.lineWidth = 2;
+        ctx.moveTo(myX, chartArea.top);
+        ctx.lineTo(myX, chartArea.bottom);
+        ctx.stroke();
+
+        ctx.fillStyle = "#191F28";
+        ctx.font = "bold 12px sans-serif";
+        const myW = ctx.measureText(myLabel).width;
+        let myAlign = "center";
+        if (myX - myW / 2 < chartArea.left + 4) {
+          myAlign = "left";
+        } else if (myX + myW / 2 > chartArea.right - 4) {
+          myAlign = "right";
+        }
+        ctx.textAlign = myAlign;
+
+        const myLeft =
+          myAlign === "left" ? myX : myAlign === "right" ? myX - myW : myX - myW / 2;
+        const myRight =
+          myAlign === "left" ? myX + myW : myAlign === "right" ? myX : myX + myW / 2;
+        const overlapped = myLeft <= depRight + 8 && myRight >= depLeft - 8;
+        const myY = overlapped ? chartArea.top + 30 : chartArea.top + 14;
+        const textX = myAlign === "left" ? myX + 4 : myAlign === "right" ? myX - 4 : myX;
+
+        ctx.fillText(myLabel, textX, myY);
+        ctx.restore();
+
+        chart.$my65LineInfo = {
+          targetYear,
+          x: myX,
+          outOfRange,
+          label: myLabel,
+          overlapped,
+          y: myY,
+        };
+      }
+    }
   },
 };
 
@@ -481,16 +566,17 @@ function renderPopulationChart(popData, animatePaygo = false) {
 
   const ctx = document.getElementById("population-chart").getContext("2d");
   const series = paygo.chart_series || [];
-  const highlightBarYear = my65 ? my65.highlight_bar_year : null;
+  const barYears = series.map((r) => r.year);
+  const my65Year = my65 && my65.target_year ? my65.target_year : (state.birthYear ? state.birthYear + 65 : null);
 
   const labels = series.map((r) => String(r.year));
   const values = series.map((r) => r.employee_monthly_man_won);
   const bgColors = series.map((r) => (r.phase === "소진 전" ? "#00C471" : "#F25C54"));
-  const borderColors = series.map((r) => (r.year === highlightBarYear ? "#00A862" : "transparent"));
-  const borderWidths = series.map((r) => (r.year === highlightBarYear ? 3.5 : 0));
+  const borderColors = series.map(() => "transparent");
+  const borderWidths = series.map(() => 0);
 
   const firstPostIdx = series.findIndex((r) => r.phase === "소진 후");
-  const suggestedMax = Math.ceil(Math.max(72, ...values) * 1.12);
+  const suggestedMax = Math.ceil(Math.max(72, ...values) * 1.15);
 
   if (state.popChart) {
     state.popChart.data.labels = labels;
@@ -502,6 +588,8 @@ function renderPopulationChart(popData, animatePaygo = false) {
       afterIndex: firstPostIdx > 0 ? firstPostIdx : null,
       depletionYear: paygo.depletion_year,
       fundReturnPct: paygo.fund_return_assumption_pct,
+      years: barYears,
+      my65Year,
     };
     state.popChart.options.plugins.tooltip.callbacks.label = (c) => {
       const item = series[c.dataIndex];
@@ -510,7 +598,7 @@ function renderPopulationChart(popData, animatePaygo = false) {
     };
     state.popChart.options.scales.y.suggestedMax = suggestedMax;
     state.popChart.update();
-    console.log(`[CHART] 기금 소진 전후 막대 그래프 업데이트 완료 (월급=${paygo.base_income}, 강조연도=${highlightBarYear})`);
+    console.log(`[CHART] 기금 소진 전후 막대 그래프 업데이트 완료 (월급=${paygo.base_income}, 내65세=${my65Year})`);
     return;
   }
 
@@ -533,12 +621,15 @@ function renderPopulationChart(popData, animatePaygo = false) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      layout: { padding: { top: 18 } },
       plugins: {
         legend: { display: false },
         depletionDivider: {
           afterIndex: firstPostIdx > 0 ? firstPostIdx : null,
           depletionYear: paygo.depletion_year,
           fundReturnPct: paygo.fund_return_assumption_pct,
+          years: barYears,
+          my65Year,
         },
         tooltip: {
           callbacks: {
@@ -566,7 +657,7 @@ function renderPopulationChart(popData, animatePaygo = false) {
     },
     plugins: [depletionDividerPlugin],
   });
-  console.log(`[CHART] 기금 소진 전후 막대 그래프 렌더링 완료 (강조연도=${highlightBarYear})`);
+  console.log(`[CHART] 기금 소진 전후 막대 그래프 렌더링 완료 (내65세=${my65Year})`);
 }
 
 function updateSliderPins(target65) {
@@ -632,10 +723,6 @@ async function fetchPopulation(options = {}) {
     if (capNoteEl) {
       capNoteEl.hidden = target65 <= 2072;
     }
-
-    const v = data.verification;
-    document.getElementById("pop-verify-note").textContent =
-      `통계청 원자료(${data.source_file}) 검증: 파일 내 노년부양비 행과의 최대 차이 ${v.max_diff}명 (${v.max_diff_year}년, 반올림 오차 이내 일치)`;
 
     const yearItem =
       data.series.find((s) => s.year === state.selectedYear) ||

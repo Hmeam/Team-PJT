@@ -1035,9 +1035,12 @@ button {
   background: #f97316;
 }
 
-.dot-outline {
-  background: transparent;
-  border: 2.5px solid #1e293b;
+.chart-legend-note i.dot-outline {
+  width: 2.5px;
+  height: 14px;
+  background: var(--text-strong);
+  border: none;
+  border-radius: 1px;
 }
 
 .paygo-2070-note {
@@ -1168,8 +1171,9 @@ button {
 
 .verify-note {
   margin: 8px 0 0;
-  font-size: var(--fs-note);
+  font-size: 12px;
   color: var(--text-muted);
+  text-align: left;
 }
 
 /* CTA 배너 */
@@ -2119,11 +2123,11 @@ button {
 }
 
 .crisis-weight-diff.up {
-  color: var(--error);
+  color: var(--brand);
 }
 
 .crisis-weight-diff.down {
-  color: var(--brand-btn);
+  color: var(--warn);
 }
 
 .crisis-weights-grid {
