@@ -3,7 +3,7 @@ import logging
 import os
 import re
 import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
@@ -66,6 +66,24 @@ class VercelPathMiddleware:
 
     def __call__(self, environ, start_response):
         environ["app.raw_path_debug"] = self._collect_raw_debug(environ)
+
+        # 1) vercel.json rewrite (?__path=/$1) 로 전달된 원래 경로 복원
+        qs = environ.get("QUERY_STRING", "")
+        if qs:
+            pairs = parse_qsl(qs, keep_blank_values=True)
+            restored_path = None
+            remaining = []
+            for k, v in pairs:
+                if k == "__path" and restored_path is None:
+                    restored_path = v
+                else:
+                    remaining.append((k, v))
+            if restored_path is not None:
+                environ["PATH_INFO"] = restored_path if restored_path.startswith("/") else f"/{restored_path}"
+                environ["QUERY_STRING"] = urlencode(remaining)
+                return self.wsgi_app(environ, start_response)
+
+        # 2) 프록시/리라이트 헤더가 있는 경우 원래 경로 복원
         for header in (
             "HTTP_X_FORWARDED_URI",
             "HTTP_X_MATCHED_PATH",
