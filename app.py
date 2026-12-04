@@ -27,6 +27,22 @@ logger = logging.getLogger(__name__)
 app = Flask(__name__)
 
 
+def _warmup_data_caches() -> None:
+    """서버 시작 시 data/ 폴더의 엑셀·CSV 파일을 한 번만 읽어 메모리에 캐시한다."""
+    try:
+        population_calc._load_population_df()
+        paygo_calc._load_reform_projection()
+        paygo_calc.get_reform_projection("13_43")
+        paygo_calc.get_reform_projection("9_40")
+        returns_calc.get_asset_returns()
+        logger.info("[INIT] 데이터 파일 메모리 캐시 워밍업 완료")
+    except Exception as exc:
+        logger.warning("[INIT] 데이터 캐시 워밍업 중 오류(요청 시 재시도): %s", exc)
+
+
+_warmup_data_caches()
+
+
 @app.route("/", methods=["GET"])
 def index():
     """메인 페이지(index.html)를 렌더링한다."""

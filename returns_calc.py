@@ -18,6 +18,7 @@ import config
 logger = logging.getLogger(__name__)
 
 _RETURNS_CACHE: dict | None = None
+_MDD_CACHE: dict | None = None
 
 
 def _find_first_file(patterns: list[str]) -> str | None:
@@ -216,23 +217,19 @@ def _calc_real_estate_return(data_dir: str) -> dict:
         return _temp_entry("real_estate", f"원자료 처리 오류로 임시값 사용 ({exc})")
 
 
-def _calc_stock_return(data_dir: str = "data") -> dict:
-    """주식: data/kospi.csv가 있으면 우선 읽고, 없을 때만 FinanceDataReader로 KOSPI(KS11)를 조회한다."""
+def _calc_stock_return(data_dir: str = config.DATA_DIR) -> dict:
+    """주식: data/kospi.csv에서 KOSPI(KS11) 일별 종가를 읽어 20년 CAGR을 계산한다."""
     try:
         start_year_prev = config.RETURN_START_YEAR - 1  # 2005
         end_year = config.RETURN_END_YEAR              # 2025
         kospi_path = os.path.join(data_dir, "kospi.csv")
 
-        if os.path.exists(kospi_path):
-            df = pd.read_csv(kospi_path, encoding="utf-8-sig", parse_dates=["Date"], index_col="Date")
-            source_label = "data/kospi.csv (KOSPI 지수, 배당 제외 가격수익률)"
-            data_origin = os.path.basename(kospi_path)
-        else:
-            import FinanceDataReader as fdr
+        if not os.path.exists(kospi_path):
+            raise FileNotFoundError(f"{kospi_path} 파일이 없습니다.")
 
-            df = fdr.DataReader("KS11", f"{start_year_prev}-12-01", f"{end_year}-12-31")
-            source_label = "FinanceDataReader (KOSPI 지수, 배당 제외 가격수익률)"
-            data_origin = "FinanceDataReader(KS11)"
+        df = pd.read_csv(kospi_path, encoding="utf-8-sig", parse_dates=["Date"], index_col="Date")
+        source_label = "data/kospi.csv (KOSPI 지수, 배당 제외 가격수익률)"
+        data_origin = os.path.basename(kospi_path)
 
         if df is None or df.empty:
             raise ValueError("KOSPI 데이터가 비어 있습니다.")
@@ -351,7 +348,7 @@ def _compute_mdd(dates: list[str], values: list[float]) -> dict:
     }
 
 
-def _calc_stock_mdd(data_dir: str = "data") -> dict:
+def _calc_stock_mdd(data_dir: str = config.DATA_DIR) -> dict:
     """주식(KOSPI) 2006~2025 일별 종가 기준 MDD 및 낙폭 시계열을 계산한다."""
     kospi_path = os.path.join(data_dir, "kospi.csv")
     if not os.path.exists(kospi_path):
@@ -430,9 +427,13 @@ def _calc_real_estate_mdd(data_dir: str = "data") -> dict:
     return mdd_info
 
 
-def get_asset_mdd(data_dir: str = "data") -> dict:
+def get_asset_mdd(data_dir: str = config.DATA_DIR) -> dict:
     """4대 자산의 2006~2025년 MDD 및 낙폭 시계열을 반환한다."""
-    return {
+    global _MDD_CACHE
+    if _MDD_CACHE is not None and data_dir == config.DATA_DIR:
+        return _MDD_CACHE
+
+    result = {
         # 원금 손실 없음(예금자보호 한도 내)
         "deposit": {
             "key": "deposit",
@@ -463,12 +464,15 @@ def get_asset_mdd(data_dir: str = "data") -> dict:
         "stock": _calc_stock_mdd(data_dir),
         "real_estate": _calc_real_estate_mdd(data_dir),
     }
+    if data_dir == config.DATA_DIR:
+        _MDD_CACHE = result
+    return result
 
 
-def get_asset_returns(data_dir: str = "data", force_refresh: bool = False) -> dict:
+def get_asset_returns(data_dir: str = config.DATA_DIR, force_refresh: bool = False) -> dict:
     """4대 자산(예금, 채권, 주식, 부동산)의 장기 연평균 복리수익률(CAGR)과 MDD를 반환한다."""
     global _RETURNS_CACHE
-    if _RETURNS_CACHE is not None and not force_refresh and data_dir == "data":
+    if _RETURNS_CACHE is not None and not force_refresh and data_dir == config.DATA_DIR:
         return _RETURNS_CACHE
 
     assets = {
@@ -494,6 +498,6 @@ def get_asset_returns(data_dir: str = "data", force_refresh: bool = False) -> di
         "mdd": mdd,
         "cautions": cautions,
     }
-    if data_dir == "data":
+    if data_dir == config.DATA_DIR:
         _RETURNS_CACHE = result
     return result

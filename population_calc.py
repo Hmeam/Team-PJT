@@ -28,7 +28,7 @@ SCENARIO_KEYWORDS = {
 ACTUAL_END_YEAR = 2021
 
 
-def _find_population_file(data_dir: str = "data") -> str | None:
+def _find_population_file(data_dir: str = config.DATA_DIR) -> str | None:
     """data 폴더에서 population_projection 파일을 찾는다."""
     for pattern in (
         os.path.join(data_dir, "population_projection*.xlsx"),
@@ -40,14 +40,14 @@ def _find_population_file(data_dir: str = "data") -> str | None:
     return None
 
 
-def _load_population_df(data_dir: str = "data") -> tuple[pd.DataFrame, str]:
+def _load_population_df(data_dir: str = config.DATA_DIR) -> tuple[pd.DataFrame, str]:
     """장래인구추계 파일을 로드하고 가정별 열을 ffill 처리해 반환한다."""
     global _POP_DF_CACHE
     path = _find_population_file(data_dir)
     if not path:
         raise FileNotFoundError("data 폴더에 population_projection 파일이 없습니다.")
 
-    if _POP_DF_CACHE is not None and data_dir == "data":
+    if _POP_DF_CACHE is not None and data_dir == config.DATA_DIR:
         return _POP_DF_CACHE, os.path.basename(path)
 
     ext = os.path.splitext(path)[1].lower()
@@ -76,7 +76,7 @@ def _load_population_df(data_dir: str = "data") -> tuple[pd.DataFrame, str]:
     df["인구구조,부양비별"] = df["인구구조,부양비별"].astype(str).str.strip()
 
     logger.info("[DATA] %s 로드 완료 | 전체=%d행, %d열", os.path.basename(path), len(df), len(df.columns))
-    if data_dir == "data":
+    if data_dir == config.DATA_DIR:
         _POP_DF_CACHE = df
     return df, os.path.basename(path)
 
@@ -122,7 +122,7 @@ def calculate_population(
     scenario: str = "중위",
     birth_year: int | None = None,
     monthly_salary: float | None = None,
-    data_dir: str = "data",
+    data_dir: str = config.DATA_DIR,
 ) -> dict:
     """
     시나리오(중위/고위/저위)별 연도별 노년부양비와 노인 1명당 생산연령인구 수를 계산한다.

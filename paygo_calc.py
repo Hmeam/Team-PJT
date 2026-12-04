@@ -15,13 +15,14 @@ import config
 logger = logging.getLogger(__name__)
 
 _REFORM_CACHE: dict | None = None
+_REFORM_SCENARIO_CACHE: dict[str, dict] = {}
 STATUTORY_BAR_YEARS = (2026, 2030, 2040, 2050, 2060, 2070)
 
 
-def _load_reform_projection(data_dir: str = "data") -> dict:
+def _load_reform_projection(data_dir: str = config.DATA_DIR) -> dict:
     """data/pension_reform_projection.csv에서 '13·43(개혁후)' 행을 로드한다."""
     global _REFORM_CACHE
-    if _REFORM_CACHE is not None and data_dir == "data":
+    if _REFORM_CACHE is not None and data_dir == config.DATA_DIR:
         return _REFORM_CACHE
 
     path = os.path.join(data_dir, "pension_reform_projection.csv")
@@ -53,7 +54,7 @@ def _load_reform_projection(data_dir: str = "data") -> dict:
         info["peak_rate_pct"],
         info["rate_2093_pct"],
     )
-    if data_dir == "data":
+    if data_dir == config.DATA_DIR:
         _REFORM_CACHE = info
     return info
 
@@ -76,7 +77,7 @@ def _build_entry(year: int, total_rate_pct: float, phase: str, base_income: int)
 def calculate_paygo(
     birth_year: int | None = None,
     monthly_salary: float | None = None,
-    data_dir: str = "data",
+    data_dir: str = config.DATA_DIR,
 ) -> dict:
     """
     기금 소진 전(법정 보험료율)과 소진 후(필요 보험료율)의 직장인 본인 월 부담액을 계산한다.
@@ -189,9 +190,13 @@ def calculate_paygo(
     }
 
 
-def get_reform_projection(scenario: str = "13_43", data_dir: str = "data") -> dict:
+def get_reform_projection(scenario: str = "13_43", data_dir: str = config.DATA_DIR) -> dict:
     """data/pension_reform_projection.csv에서 '13_43' 또는 '9_40' 대안 행을 그대로 반환한다."""
-    key = "13·43(개혁후)" if str(scenario).strip() != "9_40" else "9·40(개혁전)"
+    scenario_norm = "9_40" if str(scenario).strip() == "9_40" else "13_43"
+    if data_dir == config.DATA_DIR and scenario_norm in _REFORM_SCENARIO_CACHE:
+        return _REFORM_SCENARIO_CACHE[scenario_norm]
+
+    key = "9·40(개혁전)" if scenario_norm == "9_40" else "13·43(개혁후)"
     path = os.path.join(data_dir, "pension_reform_projection.csv")
     if not os.path.exists(path):
         raise FileNotFoundError(f"{path} 파일이 존재하지 않습니다.")
@@ -202,8 +207,8 @@ def get_reform_projection(scenario: str = "13_43", data_dir: str = "data") -> di
         raise ValueError(f"'{key}' 행을 찾을 수 없습니다.")
 
     row = target.iloc[0]
-    return {
-        "scenario": "9_40" if key == "9·40(개혁전)" else "13_43",
+    result = {
+        "scenario": scenario_norm,
         "label": str(row["구분"]).strip(),
         "statutory_rate_pct": float(row["보험료율(%)"]),
         "replacement_rate_pct": float(row["소득대체율(%)"]),
@@ -215,3 +220,6 @@ def get_reform_projection(scenario: str = "13_43", data_dir: str = "data") -> di
         "fund_return_assumption_pct": float(row["기금투자수익률가정(%)"]),
         "source": str(row["출처"]).strip(),
     }
+    if data_dir == config.DATA_DIR:
+        _REFORM_SCENARIO_CACHE[scenario_norm] = result
+    return result

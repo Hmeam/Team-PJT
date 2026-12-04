@@ -3,6 +3,11 @@
 모든 상수 옆에는 출처와 기준연도를 주석으로 명시한다.
 """
 
+import os
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(BASE_DIR, "data")
+
 # ---------------------------------------------------------------------------
 # 1. 국민연금 제도 상수 (2026년 기준)
 # ---------------------------------------------------------------------------
@@ -114,7 +119,7 @@ LIVING_EXPENSE_ITEMS = [
 
 
 def verify_household_spending_sum(
-    filepath: str = "data/household_spending(2021_2025).xlsx",
+    filepath: str = os.path.join(DATA_DIR, "household_spending(2021_2025).xlsx"),
     tolerance: float = 2.0,
 ) -> dict:
     """가계동향조사 65세이상 가구(전체가구, 2021~2025)에서 12개 비목 합계와 소비지출 총액 일치 여부를 검증한다."""
